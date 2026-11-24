@@ -16,7 +16,7 @@ This guide outlines the steps to deploy the application to production.
    - `GITHUB_CLIENT_ID`: Your GitHub OAuth App Client ID.
    - `GITHUB_CLIENT_SECRET`: Your GitHub OAuth App Client Secret.
    - `SECRET_KEY`: A long random string for sessions.
-   - `DATABASE_URL`: (Optional) If using PostgreSQL. Defaults to SQLite.
+   - `DATABASE_URL`: (Optional) SQLAlchemy database URL. Defaults to SQLite; no other driver is bundled, so SQLite is the supported option.
 
 ## 2. Frontend (Vercel)
 

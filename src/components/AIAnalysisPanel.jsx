@@ -99,7 +99,7 @@ export default function AIAnalysisPanel({ issue }) {
         </div>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Gemini 3.0 Insights</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Gemini Flash Lite Insights</div>
             {analysis.cached && <span style={{ fontSize: 10, padding: '1px 5px', background: 'var(--bg-tertiary)', borderRadius: 4, color: 'var(--text-muted)' }}>Cached</span>}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Priority: <span style={{ color: `var(--accent-${analysis.priority === 'high' ? 'orange' : analysis.priority === 'medium' ? 'yellow' : 'green'})`, fontWeight: 600 }}>{analysis.priority}</span></div>

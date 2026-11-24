@@ -181,7 +181,7 @@ export default function Sidebar() {
           >
             {[1, 2, 3].map(i => (
               <span key={i} style={{ fontSize: 10, fontWeight: 700, color: 'var(--accent-blue)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                Autonomous Management • Powered by Gemini 3.0 • Real-time GitHub Sync • Multi-repo Intelligence • 
+                Autonomous Management • Powered by Gemini Flash Lite • Real-time GitHub Sync • Multi-repo Intelligence • 
               </span>
             ))}
           </motion.div>

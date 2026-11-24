@@ -155,7 +155,7 @@ export default function AgentChat() {
                   <div>
                     <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>Agent is {agentRunning ? 'Running' : 'Standby'}</span>
                     <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>·</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>Powered by Gemini 3.0</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>Powered by Gemini Flash Lite</span>
                   </div>
                   <div style={{ marginLeft: 'auto', display: 'flex', gap: 20 }}>
                     {[['Tasks', stats.done], ['Auto-closed', stats.closed], ['Labeled', stats.labels]].map(([l, v]) => (

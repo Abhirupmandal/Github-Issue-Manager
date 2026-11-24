@@ -4,13 +4,13 @@
 Open-source maintainers and large engineering teams are often overwhelmed by "issue fatigue." Triage — the process of reading, labeling, prioritizing, and assigning new issues — is a repetitive manual task that delays actual development work.
 
 ## 💡 Solution
-IssueAgent is an **Autonomous GitHub Management System** that acts as a bridge between GitHub repositories and the Gemini 3.0 Large Language Model. It handles the "administrative overhead" of issue management, allowing developers to focus strictly on code.
+IssueAgent is an **Autonomous GitHub Management System** that acts as a bridge between GitHub repositories and the Gemini Flash Lite model. It handles the "administrative overhead" of issue management, allowing developers to focus strictly on code.
 
 ## 🛠️ Tech Stack
-- **AI**: Gemini 3.0 Flash Lite (via Google Generative AI SDK)
+- **AI**: Gemini Flash Lite (`gemini-flash-lite-latest`, via the Google Generative AI SDK)
 - **Frontend**: React, Vite, Framer Motion (for high-fidelity animations)
 - **Backend**: Python Flask, SQLAlchemy
-- **Database**: SQLite / PostgreSQL
+- **Database**: SQLite via SQLAlchemy
 - **Auth**: GitHub OAuth 2.0
 - **API**: GitHub REST API v3
 
@@ -19,7 +19,7 @@ IssueAgent is an **Autonomous GitHub Management System** that acts as a bridge b
 graph TD
     User((User)) -->|OAuth Login| React[React Frontend]
     React -->|Natural Language| Flask[Flask Backend]
-    Flask -->|Contextual Data| Gemini[Gemini 3.0 AI]
+    Flask -->|Contextual Data| Gemini[Gemini Flash Lite]
     Gemini -->|Action Plan| Flask
     Flask -->|Execute| GitHubAPI[GitHub REST API]
     Flask -->|Persist| SQLite[(SQLite Database)]
@@ -37,8 +37,8 @@ graph TD
 - **UX for AI**: Built a chat interface that provides "Explainable AI" — showing the user the agent's plan before execution.
 
 ## 💼 Resume Bullet
-> "Developed an AI-powered GitHub Issues Manager Agent using React, Tailwind CSS, Flask, SQLite, GitHub OAuth, and Gemini 3.0 to automatically analyze, prioritize, label, assign, and manage repository issues through natural language commands."
+> "Developed an AI-powered GitHub Issues Manager Agent using React, Tailwind CSS, Flask, SQLite, GitHub OAuth, and Gemini Flash Lite to automatically analyze, prioritize, label, assign, and manage repository issues through natural language commands."
 
 ---
 
-[View Project Repository](https://github.com/yourusername/github-issue-agent) | [Live Demo](https://issue-agent-demo.vercel.app)
+[View Project Repository](https://github.com/Abhirupmandal/Github-Issue-Manager)

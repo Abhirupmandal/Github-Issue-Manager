@@ -5,7 +5,7 @@ import json
 import google.generativeai as genai
 import re
 from datetime import datetime, timedelta, timezone
-from backend.extensions import db
+from backend.extensions import db, socketio
 from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage
 from backend.services.vector_service import vector_service
 from backend.services.pr_service import pr_service
