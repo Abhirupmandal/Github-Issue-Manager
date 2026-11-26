@@ -10,9 +10,10 @@ This guide outlines the steps to deploy the application to production.
 ### Steps:
 1. Connect your repository to [Render](https://render.com/).
 2. Set the **Build Command**: `pip install -r requirements.txt`
-3. Set the **Start Command**: `gunicorn backend.app:app`
+3. Set the **Start Command**: `gunicorn "backend.app:create_app()"`
 4. Add the following **Environment Variables**:
    - `GEMINI_API_KEY`: Your Google AI API Key.
+   - `GEMINI_MODEL`: (Optional) Gemini model name. Defaults to `gemini-flash-lite-latest`.
    - `GITHUB_CLIENT_ID`: Your GitHub OAuth App Client ID.
    - `GITHUB_CLIENT_SECRET`: Your GitHub OAuth App Client Secret.
    - `SECRET_KEY`: A long random string for sessions.

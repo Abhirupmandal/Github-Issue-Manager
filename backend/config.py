@@ -15,6 +15,7 @@ class Config:
     GITHUB_REDIRECT_URI = os.environ.get('GITHUB_REDIRECT_URI')
     
     GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
+    GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-flash-lite-latest')
     
     JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', SECRET_KEY)
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(days=30)

@@ -1,4 +1,7 @@
+import os
+
 import requests
+from backend.config import Config
 from backend.extensions import db
 from backend.models import ActivityLog
 import re
@@ -83,7 +86,6 @@ class PRService:
             return {"error": "PR prediction requires a real GitHub connection."}
             
         import google.generativeai as genai
-        import os
         
         headers = {
             "Authorization": f"token {user.access_token}",
@@ -99,7 +101,7 @@ class PRService:
             diff_text = res.text[:15000]
             
             genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
-            model = genai.GenerativeModel('gemini-1.5-flash')
+            model = genai.GenerativeModel(Config.GEMINI_MODEL)
             
             prompt = f"""
             Analyze this GitHub Pull Request diff and predict the impact on the build and code health.

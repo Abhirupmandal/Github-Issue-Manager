@@ -171,7 +171,7 @@ def analyze_issue():
         
     try:
         genai.configure(api_key=current_app.config['GEMINI_API_KEY'])
-        model = genai.GenerativeModel('gemini-flash-lite-latest')
+        model = genai.GenerativeModel(current_app.config['GEMINI_MODEL'])
         
         prompt = f"""Analyze the following GitHub issue and provide a summary, suggested label, priority (low, medium, high), and a suggested next action.
         
@@ -434,7 +434,7 @@ def chat_command():
     
     try:
         genai.configure(api_key=current_app.config['GEMINI_API_KEY'])
-        model = genai.GenerativeModel('gemini-flash-lite-latest')
+        model = genai.GenerativeModel(current_app.config['GEMINI_MODEL'])
         
         issues_list = issues if isinstance(issues, list) else []
 
@@ -796,7 +796,7 @@ def get_stats():
         'closed_today': closed_today,
         'high_priority': high,
         'actions_performed': actions_count,
-        'model': 'gemini-1.5-flash',
+        'model': current_app.config['GEMINI_MODEL'],
         'priority_dist': [
             {'name': 'High', 'count': high, 'color': 'var(--accent-pink)'},
             {'name': 'Medium', 'count': med, 'color': 'var(--accent-orange)'},
