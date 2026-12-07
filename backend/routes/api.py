@@ -161,11 +161,19 @@ def analyze_issue():
     ).first()
     
     if analysis:
+        try:
+            stored_summary = json.loads(analysis.summary or '{}')
+            if not isinstance(stored_summary, dict):
+                stored_summary = {'summary': analysis.summary}
+        except (json.JSONDecodeError, TypeError):
+            stored_summary = {'summary': analysis.summary}
         return jsonify({
-            'summary': analysis.summary,
+            'summary': stored_summary.get('summary'),
+            'rationale': stored_summary.get('rationale') or analysis.suggested_action or 'Suggested from the issue context.',
             'label': analysis.label,
             'priority': analysis.priority,
             'suggested_action': analysis.suggested_action,
+            'confidence': analysis.ai_score or 60,
             'cached': True
         })
         
@@ -173,12 +181,12 @@ def analyze_issue():
         genai.configure(api_key=current_app.config['GEMINI_API_KEY'])
         model = genai.GenerativeModel(current_app.config['GEMINI_MODEL'])
         
-        prompt = f"""Analyze the following GitHub issue and provide a summary, suggested label, priority (low, medium, high), and a suggested next action.
+        prompt = f"""Analyze the following GitHub issue and provide a summary, suggested label, priority (low, medium, high), confidence (integer 0-100), a concise evidence-based rationale, and a suggested next action.
         
         Title: {title}
         Body: {body}
         
-        Return the result in JSON format ONLY, with keys: summary, label, priority, suggested_action.
+        Return the result in JSON format ONLY, with keys: summary, label, priority, confidence, rationale, suggested_action. Keep labels short, use an existing conventional GitHub label when appropriate, and never recommend closing an issue based only on uncertainty.
         Do not include any other text or formatting like markdown code blocks."""
         
         response = model.generate_content(prompt)
@@ -194,13 +202,22 @@ def analyze_issue():
         except json.JSONDecodeError:
             return jsonify({'error': 'AI returned malformed JSON'}), 500
         
+        try:
+            confidence = max(0, min(100, int(result.get('confidence', 60))))
+        except (TypeError, ValueError):
+            confidence = 60
+
         new_analysis = IssueAnalysis(
             issue_number=issue_number,
             repo_full_name=repo_full_name,
-            summary=result.get('summary'),
+            summary=json.dumps({
+                'summary': result.get('summary'),
+                'rationale': result.get('rationale')
+            }),
             label=result.get('label'),
             priority=result.get('priority'),
-            suggested_action=result.get('suggested_action')
+            suggested_action=result.get('suggested_action'),
+            ai_score=confidence
         )
         db.session.add(new_analysis)
         db.session.commit()
@@ -224,6 +241,40 @@ def analyze_issue():
     except Exception as e:
         print(f"Gemini API error: {e}")
         return jsonify({'error': 'Failed to analyze issue with AI'}), 500
+
+@api_bp.route('/triage/<owner>/<repo>/<int:number>/apply-label', methods=['POST'])
+def apply_triage_label(owner, repo, number):
+    user = get_user_from_token()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    data = request.json or {}
+    label = str(data.get('label', '')).strip()
+    if not label or len(label) > 50:
+        return jsonify({'error': 'A label between 1 and 50 characters is required'}), 400
+
+    response = requests.post(
+        f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/labels",
+        headers={"Authorization": f"token {user.access_token}"},
+        json={"labels": [label]}
+    )
+    if not response.ok:
+        return jsonify({'error': 'GitHub rejected the label', 'details': response.text}), response.status_code
+
+    try:
+        db.session.add(ActivityLog(
+            user_id=user.id,
+            action_type='triage_label',
+            issue_number=str(number),
+            repo_name=f'{owner}/{repo}',
+            details=f"Reviewed AI triage suggestion and applied label '{label}' to #{number}"
+        ))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Could not record triage action')
+
+    return jsonify({'status': 'success', 'labels': response.json()})
 
 @api_bp.route('/issues/<owner>/<repo>/<int:number>/label', methods=['POST'])
 def add_label(owner, repo, number):
