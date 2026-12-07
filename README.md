@@ -5,12 +5,19 @@ IssueAgent is a full-stack AI agent that triages, analyzes and manages GitHub is
 ## Features
 
 - **AI Analysis**: Automatic summarization, priority detection and label suggestions with Gemini Flash Lite.
+- **Human-reviewed triage inbox**: Analyze open issues, review label suggestions with rationale and confidence, then approve labels individually or in batches. Approved labels are logged; skipped items stay in the current browser.
 - **Natural Language Commands**: Bulk manage issues by simply typing "Close all stale issues".
 - **Agent Modes**: Toggle between Manual (Human-in-the-loop) and Auto (Autonomous) modes.
 - **Audit Trail**: Every action is logged, with a best-effort undo for closed issues.
 - **Real-time Sync**: Bi-directional integration with the GitHub REST API.
 - **Duplicate Detection**: Embedding-based similar-issue search scoped to a repository.
 - **Analytics Dashboard**: Repository health, activity heatmap and org-level insights.
+
+## Triage Inbox
+
+The triage inbox works across the first 30 open issues returned by the API. Analyze one issue or the current queue, inspect its AI summary, rationale, priority and confidence estimate, then apply the suggested GitHub label only after review. Batch approval applies the analyzed labels for the selected issues. Each applied label is recorded in the Activity Log. Skipping an issue hides it from the review queue on that browser; skip decisions are stored locally and are not shared across devices.
+
+AI suggestions are estimates. Review the issue and proposed label before applying a change.
 
 ## Architecture
 
