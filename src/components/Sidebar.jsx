@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard, GitBranch, CircleDot, MessageSquare,
-  Activity, Settings, User, ChevronRight, Zap, Bot,
+  Activity, Settings, User, ChevronRight, Zap, Bot, Sparkles,
   Database, LogOut, Bell, BookOpen, ArrowLeftRight,
   Star, Building2, Heart, Palette, Eye, Sparkles
 } from 'lucide-react'
@@ -18,6 +18,7 @@ const navItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
   { icon: Database, label: 'Repositories', path: '/repos' },
   { icon: CircleDot, label: 'Issues', path: '/issues' },
+  { icon: Sparkles, label: 'Triage Inbox', path: '/triage' },
   { icon: GitBranch, label: 'PR Review', path: '/prs' },
   { icon: Building2, label: 'Org Health', path: '/org-health' },
   { icon: Bot, label: 'AI Agent', path: '/agent' },

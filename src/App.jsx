@@ -13,6 +13,7 @@ import Settings from './pages/Settings'
 import Profile from './pages/Profile'
 import OrgHealth from './pages/OrgHealth'
 import PullRequests from './pages/PullRequests'
+import TriageInbox from './pages/TriageInbox'
 
 import CommandMenu from './components/CommandMenu'
 
@@ -72,6 +73,7 @@ export default function App() {
         <Route path="/repos" element={<RepoSelector />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/issues" element={<IssuesList />} />
+        <Route path="/triage" element={<TriageInbox />} />
         <Route path="/issues/:owner/:repo/:number" element={<IssueDetail />} />
         <Route path="/agent" element={<AgentChat />} />
         <Route path="/activity" element={<ActivityLog />} />
