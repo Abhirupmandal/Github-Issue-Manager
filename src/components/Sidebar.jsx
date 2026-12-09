@@ -2,10 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  LayoutDashboard, GitBranch, CircleDot, MessageSquare,
+  LayoutDashboard, GitBranch, CircleDot,
   Activity, Settings, User, ChevronRight, Zap, Bot, Sparkles,
-  Database, LogOut, Bell, BookOpen, ArrowLeftRight,
-  Star, Building2, Heart, Palette, Eye, Sparkles
+  Database, LogOut, ArrowLeftRight,
+  Star, Building2, Palette
 } from 'lucide-react'
 import axios from 'axios'
 import { io } from 'socket.io-client'
@@ -115,6 +115,7 @@ export default function Sidebar() {
 
   return (
     <motion.aside
+      className="sidebar-shell"
       initial={{ x: -280 }}
       animate={{ x: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
@@ -132,7 +133,7 @@ export default function Sidebar() {
     >
       {}
       <div style={{ padding: '20px 0 16px', borderBottom: '1px solid var(--border-color)', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0 20px' }}>
+        <div className="sidebar-brand" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0 20px' }}>
           <motion.div 
             animate={{ 
               rotate: [0, 5, -5, 0],
@@ -165,7 +166,7 @@ export default function Sidebar() {
           </div>
         </div>
 
-        <div style={{ 
+        <div className="sidebar-ticker" style={{
           marginTop: 12, 
           background: 'var(--bg-tertiary)', 
           padding: '4px 0', 
@@ -190,7 +191,7 @@ export default function Sidebar() {
       </div>
 
       {}
-      <div style={{ 
+      <div className="sidebar-agent-status" style={{
         margin: '12px 12px 4px', 
         padding: '8px 12px', 
         background: agentActive ? '#3fb95011' : '#e3b34111', 
@@ -210,14 +211,14 @@ export default function Sidebar() {
       </div>
 
       <nav style={{ flex: 1, padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '8px 8px 4px' }}>
+        <div className="sidebar-section-label" style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '8px 8px 4px' }}>
           Navigation
         </div>
         {navItems.map((item) => (
           <SidebarLink key={item.path} {...item} active={location.pathname === item.path} />
         ))}
 
-        <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '16px 8px 4px' }}>
+        <div className="sidebar-section-label" style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '16px 8px 4px' }}>
           Account
         </div>
         {bottomItems.map((item) => (
@@ -248,7 +249,7 @@ export default function Sidebar() {
                     {user.name.charAt(0).toUpperCase()}
                   </div>
                 )}
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="sidebar-menu-user-label" style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>{user.name}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>@{user.username}</div>
                 </div>
@@ -269,7 +270,7 @@ export default function Sidebar() {
               {user.name.charAt(0).toUpperCase()}
             </div>
           )}
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="sidebar-profile-label" style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {user.username}
             </div>
@@ -300,7 +301,7 @@ function SectionLayout(section, si, navigate, handleLogout, setMenuOpen, menuIte
 
 function SidebarLink({ icon: Icon, label, path, active }) {
   return (
-    <NavLink to={path} style={{ textDecoration: 'none' }}>
+    <NavLink to={path} aria-label={label} title={label} style={{ textDecoration: 'none' }}>
       <motion.div
         whileHover={{ x: 2 }}
         style={{
@@ -314,7 +315,7 @@ function SidebarLink({ icon: Icon, label, path, active }) {
         }}
       >
         <Icon size={16} />
-        <span style={{ flex: 1 }}>{label}</span>
+        <span className="sidebar-label" style={{ flex: 1 }}>{label}</span>
         {active && <ChevronRight size={14} />}
       </motion.div>
     </NavLink>

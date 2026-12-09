@@ -298,6 +298,40 @@ body {
   padding: 28px 32px;
 }
 
+/* Keep the fixed navigation useful on tablet and phone widths. */
+@media (max-width: 1080px) {
+  :root { --sidebar-width: 224px; }
+  .page-container { padding: 22px 20px; }
+}
+
+@media (max-width: 720px) {
+  :root { --sidebar-width: 68px; }
+  .sidebar-shell > div:first-child { padding-bottom: 10px !important; }
+  .sidebar-brand { justify-content: center; padding: 0 !important; }
+  .sidebar-brand > div:last-child,
+  .sidebar-ticker,
+  .sidebar-agent-status,
+  .sidebar-section-label,
+  .sidebar-label,
+  .sidebar-profile-label { display: none !important; }
+  .sidebar-shell nav { padding: 8px 6px !important; }
+  .sidebar-shell nav a > div { justify-content: center; padding: 12px 0 !important; }
+  .sidebar-shell nav a > div > svg:last-child { display: none; }
+  .sidebar-shell > div:last-child { padding: 8px !important; }
+  .sidebar-shell > div:last-child > div:last-child { justify-content: center; padding: 8px !important; }
+  .sidebar-shell > div:last-child > div:last-child > svg { display: none; }
+  .page-container { padding: 16px 14px; }
+  .triage-metrics { grid-template-columns: 1fr !important; gap: 8px !important; }
+  .triage-callout { flex-direction: column; align-items: stretch !important; }
+  .triage-callout > button { align-self: flex-start; }
+  .triage-toolbar > label { margin-left: 0 !important; flex: 1 1 100%; }
+  .triage-selection-bar { flex-wrap: wrap; }
+  .triage-selection-bar > span { flex: 1 1 100%; }
+  .triage-issue-layout { flex-direction: column; }
+  .triage-issue-actions { flex-direction: row !important; flex-wrap: wrap; min-width: 0 !important; width: 100%; }
+  .triage-issue-actions > button { flex: 1 1 120px; }
+}
+
 /* Prose styles for markdown */
 .prose h1, .prose h2, .prose h3 { color: var(--text-primary); margin-bottom: 8px; }
 .prose p { color: var(--text-secondary); line-height: 1.6; margin-bottom: 8px; }
