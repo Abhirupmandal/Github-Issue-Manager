@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify, request, current_app
 from flask_cors import CORS
 import requests
 import json
-import google.generativeai as genai
+from google import genai
 import re
 from datetime import datetime, timedelta, timezone
 from backend.extensions import db, socketio
@@ -15,10 +15,12 @@ api_bp = Blueprint('api', __name__)
 
 def get_user_from_token():
     token = request.headers.get('Authorization')
-    if not token or not token.startswith('Bearer '):
-        return None
-    token_val = token[len('Bearer '):].strip()
-    return get_user_for_app_token(token_val)
+    if token and token.startswith('Bearer '):
+        token_val = token[len('Bearer '):].strip()
+        user = get_user_for_app_token(token_val)
+        if user:
+            return user
+    return get_user_for_app_token(request.cookies.get('ia_token'))
 
 @api_bp.route('/repos')
 def get_repos():
@@ -567,8 +569,7 @@ def analyze_issue():
         })
         
     try:
-        genai.configure(api_key=current_app.config['GEMINI_API_KEY'])
-        model = genai.GenerativeModel(current_app.config['GEMINI_MODEL'])
+        client = genai.Client(api_key=current_app.config['GEMINI_API_KEY'])
         
         prompt = f"""Analyze the following GitHub issue and provide a summary, suggested label, priority (low, medium, high), confidence (integer 0-100), a concise evidence-based rationale, and a suggested next action.
         
@@ -578,7 +579,7 @@ def analyze_issue():
         Return the result in JSON format ONLY, with keys: summary, label, priority, confidence, rationale, suggested_action. Keep labels short, use an existing conventional GitHub label when appropriate, and never recommend closing an issue based only on uncertainty.
         Do not include any other text or formatting like markdown code blocks."""
         
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(model=current_app.config["GEMINI_MODEL"], contents=prompt)
         content = response.text
         
         if "```json" in content:
@@ -873,8 +874,7 @@ def chat_command():
             issues = issues_resp.json()
     
     try:
-        genai.configure(api_key=current_app.config['GEMINI_API_KEY'])
-        model = genai.GenerativeModel(current_app.config['GEMINI_MODEL'])
+        client = genai.Client(api_key=current_app.config['GEMINI_API_KEY'])
         
         issues_list = issues if isinstance(issues, list) else []
 
@@ -926,7 +926,7 @@ def chat_command():
         If no actions are needed, return an empty list for "actions".
         """
         
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(model=current_app.config["GEMINI_MODEL"], contents=prompt)
         content = response.text
 
         if content.startswith('```json'):

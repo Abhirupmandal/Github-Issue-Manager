@@ -61,7 +61,7 @@ export default function AgentChat() {
 
   const fetchAgentData = async () => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const [activityRes, settingsRes] = await Promise.all([
         fetch(`${API_BASE}/api/activity`, { headers: { 'Authorization': `Bearer ${token}` } }),
         fetch(`${API_BASE}/api/settings`, { headers: { 'Authorization': `Bearer ${token}` } })
@@ -91,7 +91,7 @@ export default function AgentChat() {
     setAgentRunning(newState)
     
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       await fetch(`${API_BASE}/api/settings/update`, {
         method: 'POST',
         headers: { 

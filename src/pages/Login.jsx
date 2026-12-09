@@ -27,14 +27,14 @@ export default function Login() {
       const response = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(form)
       })
       
       const data = await response.json()
       
       if (response.ok) {
-        localStorage.setItem('gh_token', data.token)
-        localStorage.setItem('gh_username', data.username)
+        if (data.username) localStorage.setItem('gh_username', data.username)
         navigate('/dashboard')
       } else {
         setError(data.error || 'Invalid credentials')

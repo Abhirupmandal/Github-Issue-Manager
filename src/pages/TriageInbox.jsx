@@ -32,9 +32,7 @@ export default function TriageInbox() {
   const fetchIssues = useCallback(async () => {
     setLoading(true)
     try {
-      const token = localStorage.getItem('gh_token')
-      if (!token) { navigate('/login'); return }
-      const response = await fetch(`${API_BASE}/api/issues?state=open&per_page=30`, { headers: { Authorization: `Bearer ${token}` } })
+      const response = await fetch(`${API_BASE}/api/issues?state=open&per_page=30`, { credentials: 'include' })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not load GitHub issues')
       setIssues(Array.isArray(data) ? data.filter(issue => !issue.pull_request) : [])
@@ -67,10 +65,10 @@ export default function TriageInbox() {
     if (analyses[key]?.issueSnapshot === issueSnapshot(issue) || analyzing[key]) return
     setAnalyzing(prev => ({ ...prev, [key]: true }))
     try {
-      const token = localStorage.getItem('gh_token')
       const response = await fetch(`${API_BASE}/api/analyze-issue`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ number: issue.number, repo_full_name: repoName(issue), title: issue.title, body: issue.body })
       })
       const data = await response.json()
@@ -92,7 +90,8 @@ export default function TriageInbox() {
     try {
       const response = await fetch(`${API_BASE}/api/triage/${repoName(issue)}/${issue.number}/apply-label`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('gh_token')}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ label: suggestion.label })
       })
       const data = await response.json()

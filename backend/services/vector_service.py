@@ -1,4 +1,5 @@
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 import numpy as np
 import sqlite3
 import os
@@ -22,7 +23,7 @@ class VectorService:
             print("WARNING: GEMINI_API_KEY not found. Vector search disabled.")
             return
 
-        genai.configure(api_key=self.api_key)
+        self.client = genai.Client(api_key=self.api_key)
         
         self.db_path = os.path.join(app.instance_path, 'embeddings.db')
         os.makedirs(app.instance_path, exist_ok=True)
@@ -46,12 +47,12 @@ class VectorService:
             
         try:
 
-            result = genai.embed_content(
+            result = self.client.models.embed_content(
                 model="models/gemini-embedding-001",
-                content=text[:8000],
-                task_type="retrieval_document"
+                contents=text[:8000],
+                config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
             )
-            return np.array(result['embedding'], dtype=np.float32)
+            return np.array(result.embeddings[0].values, dtype=np.float32)
         except Exception as e:
             print(f"Embedding error: {e}")
             return np.zeros(768, dtype=np.float32)

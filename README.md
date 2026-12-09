@@ -64,6 +64,20 @@ cd backend
 pip install -r requirements.txt
 ```
 
+### Environment Variables
+
+Copy `.env.example` to `.env` and fill in the values. Key backend variables:
+
+- `SECRET_KEY`: A long random string for sessions.
+- `GEMINI_API_KEY`: Google AI API key.
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials.
+- `FRONTEND_URL`: Frontend origin used for CORS. Defaults to `http://localhost:5173`.
+- `ALLOWED_ORIGINS`: Comma-separated CORS origins. Defaults to `FRONTEND_URL`. CORS no longer allows all origins by default.
+- `FLASK_DEBUG`: Set to `1`/`true` to enable debug mode. Defaults to off.
+- `FLASK_HOST`: Bind host. Defaults to `127.0.0.1`.
+- `FLASK_PORT`: Bind port. Defaults to `5000`.
+- `FLASK_ENV`: Set to `production` to enable secure (HTTPS-only) cookies. Defaults to insecure for local dev.
+
 ### 2. Run the Application
 From `backend/`:
 ```bash

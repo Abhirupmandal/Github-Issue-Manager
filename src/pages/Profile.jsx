@@ -27,17 +27,10 @@ export default function Profile() {
   })
 
   useEffect(() => {
-    const token = localStorage.getItem('gh_token')
-    if (!token) {
-      navigate('/login')
-      return
-    }
-    const headers = { Authorization: `Bearer ${token}` }
-
     Promise.all([
-      axios.get(`${API}/auth/me`, { headers }).catch(() => null),
-      axios.get(`${API}/api/stats`, { headers }).catch(() => null),
-      axios.get(`${API}/api/repos`, { headers }).catch(() => null),
+      axios.get(`${API}/auth/me`, { withCredentials: true }).catch(() => null),
+      axios.get(`${API}/api/stats`, { withCredentials: true }).catch(() => null),
+      axios.get(`${API}/api/repos`, { withCredentials: true }).catch(() => null),
     ])
       .then(([meRes, statsRes, reposRes]) => {
         if (meRes?.data) {
@@ -91,7 +84,7 @@ export default function Profile() {
     { label: 'High Priority', value: stats.high_priority, icon: AlertTriangle },
   ]
 
-  const isGithubConnected = !localStorage.getItem('gh_token')?.startsWith('local_')
+  const isGithubConnected = localStorage.getItem('gh_is_local') !== 'true'
 
   return (
     <div className="app-layout">

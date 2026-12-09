@@ -38,11 +38,9 @@ export default function RepoSelector() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1))
-    const token = params.get('token')
-    if (token) {
-      localStorage.setItem('gh_token', token)
-      const username = params.get('username')
-      if (username) localStorage.setItem('gh_username', username)
+    const username = params.get('username')
+    if (username) localStorage.setItem('gh_username', username)
+    if (params.get('token') || params.get('username')) {
       window.history.replaceState({}, document.title, "/repos")
     }
 
@@ -51,14 +49,8 @@ export default function RepoSelector() {
 
   const fetchRepos = async () => {
     try {
-      const authToken = localStorage.getItem('gh_token')
-      if (!authToken) {
-        setLoading(false)
-        return
-      }
-
       const response = await fetch(`${API_BASE}/api/repos`, {
-        headers: { 'Authorization': `Bearer ${authToken}` }
+        credentials: 'include'
       })
       const data = await response.json()
       if (Array.isArray(data)) {
@@ -95,21 +87,16 @@ export default function RepoSelector() {
     if (selected.length === 0) return
     setSyncing(true)
     
-    const token = localStorage.getItem('gh_token')
-    if (token) {
-      try {
-        if (window.playAISound) window.playAISound('action')
-        await fetch(`${API_BASE}/api/repos/select`, {
-          method: 'POST',
-          headers: { 
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ repo_ids: selected })
-        })
-      } catch (e) {
-        console.error('Selection failed:', e)
-      }
+    try {
+      if (window.playAISound) window.playAISound('action')
+      await fetch(`${API_BASE}/api/repos/select`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ repo_ids: selected })
+      })
+    } catch (e) {
+      console.error('Selection failed:', e)
     }
     
     setTimeout(() => {

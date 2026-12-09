@@ -23,7 +23,7 @@ export default function ChatPanel({ embedded = false }) {
 
   const fetchSessions = async () => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/chat/sessions`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -36,7 +36,7 @@ export default function ChatPanel({ embedded = false }) {
 
   const fetchHistory = async () => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/chat/history`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -73,7 +73,7 @@ export default function ChatPanel({ embedded = false }) {
     setLoading(true)
 
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/chat-command`, {
         method: 'POST',
         headers: { 

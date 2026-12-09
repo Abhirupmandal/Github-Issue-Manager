@@ -31,7 +31,7 @@ export default function AIAnalysisPanel({ issue }) {
     const fetchAnalysis = async () => {
       setLoading(true)
       try {
-        const token = localStorage.getItem('gh_token')
+        const token = null
         const [owner, repoName] = issue.repository_url.split('/').slice(-2)
         
         const response = await fetch(`${API_BASE}/api/analyze-issue`, {

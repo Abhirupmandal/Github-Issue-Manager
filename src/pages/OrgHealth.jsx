@@ -19,7 +19,7 @@ export default function OrgHealth() {
 
   const fetchOrgs = async () => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const res = await fetch(`${API_BASE}/api/orgs`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -40,7 +40,7 @@ export default function OrgHealth() {
     setSelectedOrg(orgLogin)
     setLoadingStats(true)
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const res = await fetch(`${API_BASE}/api/orgs/${orgLogin}/stats`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })

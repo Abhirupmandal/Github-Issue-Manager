@@ -59,3 +59,22 @@ def test_toggle_auto_mode(app, client):
                            json={'auto_mode': True})
     assert response.status_code == 200
     assert response.json['auto_mode'] == True
+
+
+def test_register_and_login(client):
+    response = client.post('/auth/register', json={
+        'email': 'smoke@example.com',
+        'password': 'password123',
+        'username': 'smokeuser'
+    })
+    assert response.status_code == 201
+    assert 'username' in response.json
+    assert 'Set-Cookie' in response.headers
+
+    response = client.post('/auth/login', json={
+        'email': 'smoke@example.com',
+        'password': 'password123'
+    })
+    assert response.status_code == 200
+    assert 'username' in response.json
+    assert 'Set-Cookie' in response.headers

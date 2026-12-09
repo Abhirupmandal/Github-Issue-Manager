@@ -24,11 +24,7 @@ export default function Header({ title, subtitle, actions }) {
   })
 
   useEffect(() => {
-    const token = localStorage.getItem('gh_token')
-    if (!token) return
-    
-    
-    axios.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+    axios.get(`${API}/auth/me`, { withCredentials: true })
       .then(res => {
         const u = res.data
         setUser({
@@ -36,10 +32,12 @@ export default function Header({ title, subtitle, actions }) {
           username: u.username || 'user',
           avatar: u.avatar_url || '',
         })
+        if (u.username) localStorage.setItem('gh_username', u.username)
+        if (u.avatar_url) localStorage.setItem('gh_avatar', u.avatar_url)
+        localStorage.setItem('gh_is_local', u.is_trial ? 'true' : 'false')
       }).catch(() => {})
 
-    
-    axios.get(`${API}/api/activity`, { headers: { Authorization: `Bearer ${token}` } })
+    axios.get(`${API}/api/activity`, { withCredentials: true })
       .then(res => setNotifications(res.data.slice(0, 5)))
       .catch(() => {})
   }, [])
@@ -65,9 +63,8 @@ export default function Header({ title, subtitle, actions }) {
   }
 
   const handleLogout = () => {
-    const token = localStorage.getItem('gh_token')
-    if (token) fetch(`${API}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {})
-    localStorage.removeItem('gh_token')
+    fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
+    
     localStorage.removeItem('gh_username')
     localStorage.removeItem('gh_avatar')
     navigate('/login')
@@ -250,7 +247,7 @@ export default function Header({ title, subtitle, actions }) {
               
               <div style={{ height: 1, background: 'var(--border-color)', margin: '4px 0' }} />
               
-              {!localStorage.getItem('gh_token')?.startsWith('local_') ? (
+              {localStorage.getItem('gh_is_local') !== 'true' ? (
                  <DropdownItem icon={Github} label="GitHub Profile" onClick={() => window.open(`https://github.com/${user.username}`, '_blank')} />
               ) : (
                  <DropdownItem icon={Github} label="Connect GitHub" color="var(--accent-blue)" onClick={() => window.location.href = `${API}/auth/github`} />

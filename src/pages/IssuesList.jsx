@@ -20,14 +20,8 @@ export default function IssuesList() {
 
   const fetchIssues = useCallback(async () => {
     try {
-      const token = localStorage.getItem('gh_token')
-      if (!token) {
-        setLoading(false)
-        return
-      }
-
       const response = await fetch(`${API_BASE}/api/issues?state=${filter === 'all' ? 'all' : filter}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        credentials: 'include'
       })
       const data = await response.json()
       if (Array.isArray(data)) {

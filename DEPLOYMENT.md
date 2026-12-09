@@ -18,6 +18,14 @@ This guide outlines the steps to deploy the application to production.
    - `GITHUB_CLIENT_SECRET`: Your GitHub OAuth App Client Secret.
    - `SECRET_KEY`: A long random string for sessions.
    - `DATABASE_URL`: (Optional) SQLAlchemy database URL. Defaults to SQLite; no other driver is bundled, so SQLite is the supported option.
+   - `FRONTEND_URL`: (Optional) Frontend origin for CORS. Defaults to `http://localhost:5173`.
+   - `ALLOWED_ORIGINS`: (Optional) Comma-separated CORS origins. Defaults to `FRONTEND_URL`.
+   - `FLASK_DEBUG`: (Optional) Set to `1`/`true` to enable debug mode. Defaults to off.
+   - `FLASK_HOST`: (Optional) Bind host. Defaults to `127.0.0.1`.
+   - `FLASK_PORT`: (Optional) Bind port. Defaults to `5000`.
+   - `FLASK_ENV`: (Optional) Set to `production` to enable secure cookies.
+
+Notes: CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set.
 
 ## 2. Frontend (Vercel)
 

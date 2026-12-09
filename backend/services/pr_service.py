@@ -85,7 +85,7 @@ class PRService:
         if user.access_token.startswith('local_'):
             return {"error": "PR prediction requires a real GitHub connection."}
             
-        import google.generativeai as genai
+        from google import genai
         
         headers = {
             "Authorization": f"token {user.access_token}",
@@ -100,8 +100,7 @@ class PRService:
                 return {"error": "Could not fetch PR diff."}
             diff_text = res.text[:15000]
             
-            genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
-            model = genai.GenerativeModel(Config.GEMINI_MODEL)
+            client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
             
             prompt = f"""
             Analyze this GitHub Pull Request diff and predict the impact on the build and code health.
@@ -116,7 +115,7 @@ class PRService:
             {diff_text}
             """
             
-            ai_res = model.generate_content(prompt)
+            ai_res = client.models.generate_content(model=Config.GEMINI_MODEL, contents=prompt)
 
             json_match = re.search(r'\{.*\}', ai_res.text, re.DOTALL)
             if json_match:

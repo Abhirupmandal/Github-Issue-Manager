@@ -11,7 +11,7 @@ import IssueTable from '../components/IssueTable'
 import ActivityTimeline from '../components/ActivityTimeline'
 import ContributionHeatmap from '../components/ContributionHeatmap'
 
-const isLocalAccount = () => localStorage.getItem('gh_token')?.startsWith('local_')
+const isLocalAccount = () => localStorage.getItem('gh_is_local') === 'true'
 
 export default function Dashboard() {
   const [loading, setLoading] = useState(true)
@@ -24,20 +24,14 @@ export default function Dashboard() {
 
   const fetchDashboardData = useCallback(async () => {
     try {
-      const token = localStorage.getItem('gh_token')
-      if (!token) {
-        navigate('/login')
-        return
-      }
-
       const [statsRes, settingsRes, activityRes] = await Promise.all([
-        fetch(`${API_BASE}/api/stats`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${API_BASE}/api/settings`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${API_BASE}/api/activity`, { headers: { 'Authorization': `Bearer ${token}` } })
+        fetch(`${API_BASE}/api/stats`, { credentials: 'include' }),
+        fetch(`${API_BASE}/api/settings`, { credentials: 'include' }),
+        fetch(`${API_BASE}/api/activity`, { credentials: 'include' })
       ])
       
       if (statsRes.status === 401 || settingsRes.status === 401 || activityRes.status === 401) {
-        localStorage.removeItem('gh_token')
+        
         navigate('/login')
         return
       }
@@ -57,13 +51,12 @@ export default function Dashboard() {
   }, [navigate])
 
   const syncPRs = useCallback(async () => {
-    const token = localStorage.getItem('gh_token')
-    if (!token || isLocalAccount()) return
+    if (isLocalAccount()) return
     
     
     fetch(`${API_BASE}/api/sync/prs`, { 
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` } 
+      credentials: 'include'
     }).catch(e => console.error('PR sync background error:', e))
   }, [])
 
@@ -92,10 +85,6 @@ export default function Dashboard() {
     
     if (e) e.stopPropagation()
     
-    const token = localStorage.getItem('gh_token')
-    if (!token) return navigate('/login')
-    
-    
     if (window.playAISound) window.playAISound('action')
     if (toggling) return
     
@@ -106,10 +95,8 @@ export default function Dashboard() {
     try {
       const response = await fetch(`${API_BASE}/api/settings/update`, {
         method: 'POST',
-        headers: { 
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ auto_mode: nextMode })
       })
       

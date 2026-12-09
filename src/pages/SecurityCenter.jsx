@@ -29,15 +29,8 @@ export default function SecurityCenter() {
   const [source, setSource] = useState('dependabot')
 
   const loadAlerts = useCallback(async selectedSource => {
-    const token = localStorage.getItem('gh_token')
     setAlerts([])
     setRepositories([])
-    if (!token) {
-      setNotice('Sign in with GitHub to review repository security alerts.')
-      setLoading(false)
-      return
-    }
-
     setLoading(true)
     setNotice('')
     try {
@@ -46,7 +39,7 @@ export default function SecurityCenter() {
       })
       const data = await response.json()
       if (response.status === 401) {
-        localStorage.removeItem('gh_token')
+        
         setNotice('Your session expired. Sign in again to continue.')
         return
       }
@@ -74,7 +67,6 @@ export default function SecurityCenter() {
   const createCase = async alert => {
     setCreatingCase(prev => ({ ...prev, [alert.id]: true }))
     try {
-      const token = localStorage.getItem('gh_token')
       const response = await fetch(`${API_BASE}/api/security/cases`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -95,7 +87,7 @@ export default function SecurityCenter() {
     try {
       const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${localStorage.getItem('gh_token')}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${null}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       })
       const data = await response.json()
@@ -110,7 +102,7 @@ export default function SecurityCenter() {
     setLoadingRelated(prev => ({ ...prev, [securityCase.id]: true }))
     try {
       const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}/related-work`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('gh_token')}` },
+        headers: { Authorization: `Bearer ${null}` },
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not find related GitHub work.')
@@ -127,7 +119,7 @@ export default function SecurityCenter() {
     try {
       const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}/related-work`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${localStorage.getItem('gh_token')}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${null}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ number: candidate.number }),
       })
       const data = await response.json()
@@ -145,7 +137,7 @@ export default function SecurityCenter() {
   const removeRelatedWork = async securityCase => {
     try {
       const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}/related-work`, {
-        method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('gh_token')}` },
+        method: 'DELETE', headers: { Authorization: `Bearer ${null}` },
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not remove the link.')

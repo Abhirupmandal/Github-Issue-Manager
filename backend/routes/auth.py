@@ -1,3 +1,4 @@
+import os
 from flask import Blueprint, jsonify, request, redirect, current_app, session
 import requests
 import uuid
@@ -79,34 +80,40 @@ def github_callback():
 
     app_token = issue_app_session(user)
     frontend_url = current_app.config['FRONTEND_URL'].rstrip('/')
-    fragment = urlencode({'token': app_token, 'username': user.username})
-    return redirect(f"{frontend_url}/repos#{fragment}")
+    fragment = urlencode({'username': user.username})
+    response = redirect(f"{frontend_url}/repos#{fragment}")
+    response.set_cookie('ia_token', app_token, httponly=True, samesite='Lax', secure=os.environ.get('FLASK_ENV', '').lower() == 'production', max_age=30 * 24 * 60 * 60)
+    return response
 
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
     authorization = request.headers.get('Authorization', '')
-    token = authorization[len('Bearer '):].strip() if authorization.startswith('Bearer ') else ''
+    if authorization.startswith('Bearer '):
+        token = authorization[len('Bearer '):].strip()
+    else:
+        token = request.cookies.get('ia_token')
     revoke_app_session(token)
-    return jsonify({'message': 'Logged out successfully'})
+    response = jsonify({'message': 'Logged out successfully'})
+    response.delete_cookie('ia_token')
+    return response
 
 @auth_bp.route('/me')
 def get_me():
-
     token = request.headers.get('Authorization')
-    if not token:
-        return jsonify({'error': 'Unauthorized'}), 401
-        
-    if not token.startswith('Bearer '):
-        return jsonify({'error': 'Unauthorized'}), 401
-    user = get_user_for_app_token(token[len('Bearer '):].strip())
+    if token and token.startswith('Bearer '):
+        token_val = token[len('Bearer '):].strip()
+    else:
+        token_val = request.cookies.get('ia_token')
+    user = get_user_for_app_token(token_val)
     if not user:
-        return jsonify({'error': 'User not found'}), 404
+        return jsonify({'error': 'Unauthorized'}), 401
         
     return jsonify({
         'username': user.username,
         'name': user.name,
         'avatar_url': user.avatar_url,
         'email': user.email,
+        'is_trial': user.is_trial,
     })
 
 @auth_bp.route('/register', methods=['POST'])
@@ -134,11 +141,12 @@ def register():
     db.session.commit()
     
     app_token = issue_app_session(user)
-    return jsonify({
+    response = jsonify({
         'message': 'User registered successfully',
-        'token': app_token,
         'username': user.username
-    }), 201
+    })
+    response.set_cookie('ia_token', app_token, httponly=True, samesite='Lax', secure=os.environ.get('FLASK_ENV', '').lower() == 'production', max_age=30 * 24 * 60 * 60)
+    return response, 201
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
@@ -158,10 +166,11 @@ def login():
         user.access_token = f"local_{uuid.uuid4().hex}"
         db.session.commit()
     app_token = issue_app_session(user)
-    return jsonify({
-        'token': app_token,
+    response = jsonify({
         'username': user.username,
         'name': user.name,
         'avatar_url': user.avatar_url,
         'is_trial': user.is_trial
     })
+    response.set_cookie('ia_token', app_token, httponly=True, samesite='Lax', secure=os.environ.get('FLASK_ENV', '').lower() == 'production', max_age=30 * 24 * 60 * 60)
+    return response

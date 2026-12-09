@@ -42,7 +42,7 @@ export default function Settings() {
 
   const fetchSettings = async () => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch('http://127.0.0.1:5000/api/settings', {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -63,7 +63,7 @@ export default function Settings() {
   const handleSave = async () => {
     setLoading(true)
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       
       
       await fetch('http://127.0.0.1:5000/api/settings/update', {

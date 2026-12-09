@@ -47,11 +47,7 @@ export default function Sidebar() {
   const [agentActive, setAgentActive] = useState(false)
 
   useEffect(() => {
-    const token = localStorage.getItem('gh_token')
-    if (!token) return
-    const headers = { Authorization: `Bearer ${token}` }
-
-    axios.get(`${API}/auth/me`, { headers })
+    axios.get(`${API}/auth/me`, { withCredentials: true })
       .then(res => {
         const u = res.data
         setUser({
@@ -59,14 +55,17 @@ export default function Sidebar() {
           username: u.username || 'user',
           avatar: u.avatar_url || '',
         })
+        if (u.username) localStorage.setItem('gh_username', u.username)
+        if (u.avatar_url) localStorage.setItem('gh_avatar', u.avatar_url)
+        localStorage.setItem('gh_is_local', u.is_trial ? 'true' : 'false')
       }).catch(() => {})
 
-    axios.get(`${API}/api/repos`, { headers })
+    axios.get(`${API}/api/repos`, { withCredentials: true })
       .then(res => {
         if (Array.isArray(res.data)) setRepoCount(res.data.length)
       }).catch(() => {})
 
-    axios.get(`${API}/api/settings`, { headers })
+    axios.get(`${API}/api/settings`, { withCredentials: true })
       .then(res => {
         setAgentActive(res.data.auto_mode || false)
       }).catch(() => {})
@@ -92,9 +91,8 @@ export default function Sidebar() {
   }, [menuOpen])
 
   const handleLogout = () => {
-    const token = localStorage.getItem('gh_token')
-    if (token) fetch(`${API}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {})
-    localStorage.removeItem('gh_token')
+    fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
+    
     localStorage.removeItem('gh_username')
     localStorage.removeItem('gh_avatar')
     navigate('/login')

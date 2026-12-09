@@ -43,7 +43,7 @@ export default function ActivityLog() {
 
   const fetchActivity = async () => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/activity`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -58,7 +58,7 @@ export default function ActivityLog() {
 
   const handleUndo = async (id) => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/activity/${id}/undo`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }

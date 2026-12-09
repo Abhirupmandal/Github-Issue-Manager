@@ -1,20 +1,21 @@
-import { useEffect } from 'react'
+import { useEffect, lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import Login from './pages/Login'
-import Signup from './pages/Signup'
-import RepoSelector from './pages/RepoSelector'
-import Dashboard from './pages/Dashboard'
-import IssuesList from './pages/IssuesList'
-import IssueDetail from './pages/IssueDetail'
-import AgentChat from './pages/AgentChat'
-import ActivityLog from './pages/ActivityLog'
-import Settings from './pages/Settings'
-import Profile from './pages/Profile'
-import OrgHealth from './pages/OrgHealth'
-import PullRequests from './pages/PullRequests'
-import TriageInbox from './pages/TriageInbox'
-import SecurityCenter from './pages/SecurityCenter'
+
+const Login = lazy(() => import('./pages/Login'))
+const Signup = lazy(() => import('./pages/Signup'))
+const RepoSelector = lazy(() => import('./pages/RepoSelector'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const IssuesList = lazy(() => import('./pages/IssuesList'))
+const IssueDetail = lazy(() => import('./pages/IssueDetail'))
+const AgentChat = lazy(() => import('./pages/AgentChat'))
+const ActivityLog = lazy(() => import('./pages/ActivityLog'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Profile = lazy(() => import('./pages/Profile'))
+const OrgHealth = lazy(() => import('./pages/OrgHealth'))
+const PullRequests = lazy(() => import('./pages/PullRequests'))
+const TriageInbox = lazy(() => import('./pages/TriageInbox'))
+const SecurityCenter = lazy(() => import('./pages/SecurityCenter'))
 
 import CommandMenu from './components/CommandMenu'
 
@@ -67,24 +68,26 @@ export default function App() {
   return (
     <BrowserRouter>
       <CommandMenu />
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/repos" element={<RepoSelector />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/issues" element={<IssuesList />} />
-        <Route path="/triage" element={<TriageInbox />} />
-        <Route path="/security" element={<SecurityCenter />} />
-        <Route path="/issues/:owner/:repo/:number" element={<IssueDetail />} />
-        <Route path="/agent" element={<AgentChat />} />
-        <Route path="/activity" element={<ActivityLog />} />
-        <Route path="/org-health" element={<OrgHealth />} />
-        <Route path="/prs" element={<PullRequests />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
+      <Suspense fallback={<div style={{ padding: 24 }}>Loading...</div>}>
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/repos" element={<RepoSelector />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/issues" element={<IssuesList />} />
+          <Route path="/triage" element={<TriageInbox />} />
+          <Route path="/security" element={<SecurityCenter />} />
+          <Route path="/issues/:owner/:repo/:number" element={<IssueDetail />} />
+          <Route path="/agent" element={<AgentChat />} />
+          <Route path="/activity" element={<ActivityLog />} />
+          <Route path="/org-health" element={<OrgHealth />} />
+          <Route path="/prs" element={<PullRequests />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }

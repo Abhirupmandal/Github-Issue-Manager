@@ -27,7 +27,7 @@ export default function IssueDetail() {
 
   const fetchIssue = async () => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -53,7 +53,7 @@ export default function IssueDetail() {
   const fetchSimilar = async (issueData) => {
     setLoadingSimilar(true)
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/issues/duplicates`, {
         method: 'POST',
         headers: { 
@@ -90,7 +90,7 @@ export default function IssueDetail() {
   const handleCloseIssue = async () => {
     setClosing(true)
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}/close`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
@@ -113,7 +113,7 @@ export default function IssueDetail() {
     if (!comment.trim()) return
     setActionLoading(true)
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}/comment`, {
         method: 'POST',
         headers: { 
@@ -140,7 +140,7 @@ export default function IssueDetail() {
 
   const handleAddLabel = async (labelName) => {
     try {
-      const token = localStorage.getItem('gh_token')
+      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}/label`, {
         method: 'POST',
         headers: { 
