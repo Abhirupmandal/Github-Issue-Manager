@@ -6,9 +6,10 @@ import google.generativeai as genai
 import re
 from datetime import datetime, timedelta, timezone
 from backend.extensions import db, socketio
-from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage
+from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage, SecurityCase
 from backend.services.vector_service import vector_service
 from backend.services.pr_service import pr_service
+from backend.services.auth_service import get_user_for_app_token
 
 api_bp = Blueprint('api', __name__)
 
@@ -16,8 +17,8 @@ def get_user_from_token():
     token = request.headers.get('Authorization')
     if not token or not token.startswith('Bearer '):
         return None
-    token_val = token.replace('Bearer ', '')
-    return User.query.filter_by(access_token=token_val).first()
+    token_val = token[len('Bearer '):].strip()
+    return get_user_for_app_token(token_val)
 
 @api_bp.route('/repos')
 def get_repos():
@@ -40,6 +41,394 @@ def get_repos():
         
     repos = response.json()
     return jsonify(repos)
+
+@api_bp.route('/security/alerts')
+def get_security_alerts():
+    user = get_user_from_token()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    source = request.args.get('source', 'dependabot')
+    source_paths = {
+        'dependabot': 'dependabot/alerts',
+        'code_scanning': 'code-scanning/alerts',
+        'secret_scanning': 'secret-scanning/alerts'
+    }
+    if not isinstance(source, str) or source not in source_paths:
+        return jsonify({'error': 'Unsupported security alert source.'}), 400
+
+    if user.access_token.startswith('local_'):
+        return jsonify({'alerts': [], 'repositories': [], 'repositories_total': 0, 'repositories_checked': 0, 'notice': 'Connect GitHub to review repository security alerts.'})
+
+    monitored_repos = Repository.query.filter_by(user_id=user.id, is_monitored=True).all()
+    headers = {
+        'Authorization': f'token {user.access_token}',
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28'
+    }
+    alerts = []
+    repositories = []
+
+    for repo in monitored_repos[:20]:
+        full_name = repo.full_name or ''
+        if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', full_name):
+            repositories.append({'name': full_name, 'status': 'error', 'message': 'Repository name is invalid.'})
+            continue
+
+        try:
+            response = requests.get(
+                f'https://api.github.com/repos/{full_name}/{source_paths[source]}',
+                headers=headers,
+                params={'state': 'open', 'per_page': 100},
+                timeout=15
+            )
+        except requests.RequestException:
+            current_app.logger.exception('Security alert fetch failed for %s', full_name)
+            repositories.append({'name': full_name, 'status': 'error', 'message': 'GitHub could not be reached.'})
+            continue
+
+        if response.status_code == 200:
+            repo_alerts = response.json()
+            if not isinstance(repo_alerts, list):
+                repositories.append({'name': full_name, 'status': 'error', 'message': 'GitHub returned an unexpected alert response.'})
+                continue
+            if any(not isinstance(alert, dict) for alert in repo_alerts):
+                repositories.append({'name': full_name, 'status': 'error', 'message': 'GitHub returned a malformed alert.'})
+                continue
+            repositories.append({
+                'name': full_name,
+                'status': 'ok',
+                'count': len(repo_alerts),
+                'truncated': 'rel="next"' in response.headers.get('Link', '')
+            })
+            for alert in repo_alerts:
+                if source == 'dependabot':
+                    dependency = alert.get('dependency') or {}
+                    package = dependency.get('package') or {}
+                    vulnerability = alert.get('security_vulnerability') or {}
+                    advisory = alert.get('security_advisory') or {}
+                    first_patched = vulnerability.get('first_patched_version') or {}
+                    normalized = {
+                        'severity': vulnerability.get('severity') or 'unknown',
+                        'summary': advisory.get('summary') or advisory.get('description') or 'No advisory summary provided.',
+                        'ghsa_id': advisory.get('ghsa_id'),
+                        'cve_id': advisory.get('cve_id'),
+                        'package': package.get('name') or 'Unknown package',
+                        'ecosystem': package.get('ecosystem') or 'Unknown ecosystem',
+                        'vulnerable_range': vulnerability.get('vulnerable_version_range'),
+                        'first_patched_version': first_patched.get('identifier'),
+                        'manifest_path': dependency.get('manifest_path')
+                    }
+                elif source == 'code_scanning':
+                    rule = alert.get('rule') or {}
+                    instance = alert.get('most_recent_instance') or {}
+                    location = instance.get('location') or {}
+                    message = instance.get('message') or {}
+                    normalized = {
+                        'severity': rule.get('security_severity_level') or 'unknown',
+                        'summary': rule.get('description') or rule.get('name') or 'Code scanning finding',
+                        'package': rule.get('name') or rule.get('id') or 'Code scanning finding',
+                        'ecosystem': (alert.get('tool') or {}).get('name') or 'Code scanning',
+                        'detail': message.get('text'),
+                        'manifest_path': location.get('path'),
+                        'line': location.get('start_line')
+                    }
+                else:
+                    secret_type = alert.get('secret_type_display_name') or alert.get('secret_type') or 'Secret detected'
+                    publicly_leaked = bool(alert.get('publicly_leaked'))
+                    normalized = {
+                        'severity': 'unknown',
+                        'summary': f"{secret_type} detected. Rotate or revoke the credential and review its exposure.",
+                        'package': secret_type,
+                        'ecosystem': 'Secret scanning',
+                        'detail': 'GitHub reports this credential was publicly leaked.' if publicly_leaked else None,
+                        'validity': alert.get('validity'),
+                        'publicly_leaked': publicly_leaked
+                    }
+
+                alerts.append({
+                    'id': f"{source}:{full_name}#{alert.get('number')}",
+                    'number': alert.get('number'),
+                    'source': source,
+                    'repository': full_name,
+                    'state': alert.get('state'),
+                    'html_url': alert.get('html_url'),
+                    'created_at': alert.get('created_at'),
+                    'updated_at': alert.get('updated_at'),
+                    **normalized
+                })
+        elif response.status_code == 403:
+            repositories.append({
+                'name': full_name,
+                'status': 'permission_required',
+                'message': 'GitHub denied access. The OAuth app may need the security_events scope, and your account needs access to repository security alerts.'
+            })
+        elif response.status_code == 404:
+            repositories.append({
+                'name': full_name,
+                'status': 'unavailable',
+                'message': 'Alerts are unavailable or not enabled for this repository.'
+            })
+        else:
+            repositories.append({
+                'name': full_name,
+                'status': 'error',
+                'message': f'GitHub returned status {response.status_code}.'
+            })
+
+    severity_order = {'critical': 0, 'high': 1, 'moderate': 2, 'medium': 2, 'low': 3, 'unknown': 4}
+    alerts.sort(key=lambda item: (severity_order.get(item['severity'].lower(), 4), item['repository'], item['package'].lower()))
+    return jsonify({
+        'alerts': alerts,
+        'repositories': repositories,
+        'repositories_total': len(monitored_repos),
+        'repositories_checked': min(len(monitored_repos), 20)
+    })
+
+def serialize_security_case(case):
+    return {
+        'id': case.id,
+        'finding_id': case.finding_id,
+        'source': case.source,
+        'repository': case.repository,
+        'alert_number': case.alert_number,
+        'title': case.title,
+        'severity': case.severity,
+        'status': case.status,
+        'evidence_url': case.evidence_url,
+        'linked_work_item_number': case.linked_work_item_number,
+        'linked_work_item_title': case.linked_work_item_title,
+        'linked_work_item_url': case.linked_work_item_url,
+        'linked_work_item_kind': case.linked_work_item_kind,
+        'created_at': case.created_at.isoformat() + 'Z' if case.created_at else None,
+        'updated_at': case.updated_at.isoformat() + 'Z' if case.updated_at else None
+    }
+
+@api_bp.route('/security/cases', methods=['GET', 'POST'])
+def security_cases():
+    user = get_user_from_token()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    if request.method == 'GET':
+        cases = SecurityCase.query.filter_by(user_id=user.id).order_by(SecurityCase.updated_at.desc()).limit(100).all()
+        return jsonify([serialize_security_case(case) for case in cases])
+
+    data = request.get_json(silent=True) or {}
+    source = data.get('source')
+    full_name = str(data.get('repository') or '').strip()
+    try:
+        alert_number = int(data.get('alert_number'))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'A valid alert number is required.'}), 400
+
+    source_paths = {
+        'dependabot': 'dependabot/alerts',
+        'code_scanning': 'code-scanning/alerts',
+        'secret_scanning': 'secret-scanning/alerts'
+    }
+    if not isinstance(source, str) or source not in source_paths or alert_number < 1:
+        return jsonify({'error': 'A supported security source and positive alert number are required.'}), 400
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', full_name):
+        return jsonify({'error': 'Repository name is invalid.'}), 400
+
+    monitored_repo = Repository.query.filter_by(user_id=user.id, full_name=full_name, is_monitored=True).first()
+    if not monitored_repo:
+        return jsonify({'error': 'This repository is not in your monitored repository list.'}), 403
+    if user.access_token.startswith('local_'):
+        return jsonify({'error': 'Connect GitHub before creating a security case.'}), 403
+
+    finding_id = f'{source}:{full_name}#{alert_number}'
+    existing = SecurityCase.query.filter_by(user_id=user.id, finding_id=finding_id).first()
+    if existing:
+        return jsonify({'case': serialize_security_case(existing), 'existing': True}), 200
+
+    try:
+        upstream = requests.get(
+            f'https://api.github.com/repos/{full_name}/{source_paths[source]}/{alert_number}',
+            headers={
+                'Authorization': f'token {user.access_token}',
+                'Accept': 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28'
+            },
+            timeout=15
+        )
+    except requests.RequestException:
+        current_app.logger.exception('Could not validate security case finding %s', finding_id)
+        return jsonify({'error': 'GitHub could not be reached to verify this finding.'}), 502
+
+    if upstream.status_code != 200:
+        return jsonify({'error': 'GitHub could not verify this alert. Check access and try refreshing.'}), upstream.status_code if upstream.status_code in (403, 404, 410, 422) else 502
+
+    alert = upstream.json()
+    if not isinstance(alert, dict):
+        return jsonify({'error': 'GitHub returned an unexpected alert response.'}), 502
+    if alert.get('state') != 'open':
+        return jsonify({'error': 'Only currently open GitHub alerts can become new cases.'}), 409
+
+    if source == 'dependabot':
+        advisory = alert.get('security_advisory') or {}
+        vulnerability = alert.get('security_vulnerability') or {}
+        package = (alert.get('dependency') or {}).get('package') or {}
+        title = f"{package.get('name') or 'Dependency'}: {advisory.get('summary') or 'Security advisory'}"
+        severity = vulnerability.get('severity') or 'unknown'
+    elif source == 'code_scanning':
+        rule = alert.get('rule') or {}
+        title = rule.get('description') or rule.get('name') or 'Code scanning finding'
+        severity = rule.get('security_severity_level') or 'unknown'
+    else:
+        secret_type = alert.get('secret_type_display_name') or alert.get('secret_type') or 'Secret exposure'
+        title = f'Secret exposure: {secret_type}'
+        severity = 'unknown'
+
+    case = SecurityCase(
+        finding_id=finding_id,
+        source=source,
+        repository=full_name,
+        alert_number=alert_number,
+        title=title[:500],
+        severity=severity[:30],
+        status='new',
+        evidence_url=alert.get('html_url'),
+        user_id=user.id
+    )
+    db.session.add(case)
+    try:
+        db.session.add(ActivityLog(
+            user_id=user.id,
+            action_type='security_case_created',
+            repo_name=full_name,
+            issue_number=str(alert_number),
+            details=f'Created a security case from {source} alert #{alert_number}'
+        ))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Could not save security case %s', finding_id)
+        existing = SecurityCase.query.filter_by(user_id=user.id, finding_id=finding_id).first()
+        if existing:
+            return jsonify({'case': serialize_security_case(existing), 'existing': True}), 200
+        return jsonify({'error': 'Could not save the security case.'}), 500
+
+    return jsonify({'case': serialize_security_case(case), 'existing': False}), 201
+
+@api_bp.route('/security/cases/<int:case_id>', methods=['PATCH'])
+def update_security_case(case_id):
+    user = get_user_from_token()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    case = SecurityCase.query.filter_by(id=case_id, user_id=user.id).first()
+    if not case:
+        return jsonify({'error': 'Security case not found.'}), 404
+
+    data = request.get_json(silent=True) or {}
+    status = data.get('status')
+    if not isinstance(status, str) or status not in {'new', 'investigating', 'accepted', 'resolved'}:
+        return jsonify({'error': 'Status must be new, investigating, accepted, or resolved.'}), 400
+    previous = case.status
+    case.status = status
+    db.session.add(ActivityLog(
+        user_id=user.id,
+        action_type='security_case_updated',
+        repo_name=case.repository,
+        issue_number=str(case.alert_number),
+        details=f'Security case #{case.id} changed from {previous} to {status}'
+    ))
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Could not update security case %s', case.id)
+        return jsonify({'error': 'Could not update the security case.'}), 500
+    return jsonify({'case': serialize_security_case(case)})
+
+@api_bp.route('/security/cases/<int:case_id>/related-work', methods=['GET', 'PUT', 'DELETE'])
+def related_security_work(case_id):
+    user = get_user_from_token()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+    case = SecurityCase.query.filter_by(id=case_id, user_id=user.id).first()
+    if not case:
+        return jsonify({'error': 'Security case not found.'}), 404
+    if not Repository.query.filter_by(user_id=user.id, full_name=case.repository, is_monitored=True).first():
+        return jsonify({'error': 'This repository is no longer monitored for this account.'}), 403
+    if request.method == 'DELETE':
+        case.linked_work_item_number = None
+        case.linked_work_item_title = None
+        case.linked_work_item_url = None
+        case.linked_work_item_kind = None
+        db.session.add(ActivityLog(user_id=user.id, action_type='security_case_link_removed', repo_name=case.repository,
+                                   issue_number=str(case.alert_number), details=f'Removed linked GitHub work item from security case #{case.id}'))
+        db.session.commit()
+        return jsonify({'case': serialize_security_case(case)})
+
+    if request.method == 'PUT':
+        data = request.get_json(silent=True) or {}
+        try:
+            number = int(data.get('number'))
+        except (TypeError, ValueError):
+            return jsonify({'error': 'A valid GitHub issue or pull request number is required.'}), 400
+        if number < 1 or user.access_token.startswith('local_'):
+            return jsonify({'error': 'Connect GitHub and provide a positive work item number.'}), 400
+        try:
+            response = requests.get(
+                f'https://api.github.com/repos/{case.repository}/issues/{number}',
+                headers={'Authorization': f'token {user.access_token}', 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
+                timeout=15
+            )
+        except requests.RequestException:
+            current_app.logger.exception('Could not verify linked work item for case %s', case.id)
+            return jsonify({'error': 'GitHub could not be reached to verify this work item.'}), 502
+        if response.status_code != 200:
+            return jsonify({'error': 'GitHub could not verify this work item in the case repository.'}), 502 if response.status_code >= 500 else 404
+        item = response.json()
+        if not isinstance(item, dict) or item.get('state') != 'open' or not isinstance(item.get('title'), str) or not isinstance(item.get('html_url'), str):
+            return jsonify({'error': 'Only an open GitHub issue or pull request can be linked.'}), 409
+        kind = 'pull_request' if isinstance(item.get('pull_request'), dict) else 'issue'
+        case.linked_work_item_number = number
+        case.linked_work_item_title = item['title'][:500]
+        case.linked_work_item_url = item['html_url'][:500]
+        case.linked_work_item_kind = kind
+        db.session.add(ActivityLog(user_id=user.id, action_type='security_case_linked', repo_name=case.repository,
+                                   issue_number=str(case.alert_number), details=f'Linked GitHub {kind.replace("_", " ")} #{number} to security case #{case.id}'))
+        db.session.commit()
+        return jsonify({'case': serialize_security_case(case)})
+
+    if user.access_token.startswith('local_'):
+        return jsonify({'error': 'Connect GitHub to find related work items.'}), 403
+    try:
+        response = requests.get(
+            f'https://api.github.com/repos/{case.repository}/issues',
+            headers={'Authorization': f'token {user.access_token}', 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
+            params={'state': 'open', 'per_page': 100, 'sort': 'updated', 'direction': 'desc'}, timeout=15
+        )
+    except requests.RequestException:
+        current_app.logger.exception('Could not find related work for case %s', case.id)
+        return jsonify({'error': 'GitHub could not be reached to find related work.'}), 502
+    if response.status_code != 200:
+        return jsonify({'error': 'GitHub could not load open issues and pull requests for this repository.'}), 502 if response.status_code >= 500 else response.status_code
+    items = response.json()
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        return jsonify({'error': 'GitHub returned an unexpected work item response.'}), 502
+
+    text = case.title.lower()
+    tokens = {token for token in re.findall(r'[a-z0-9][a-z0-9_.+-]{2,}', text) if token not in {'security', 'alert', 'issue', 'case', 'dependency', 'vulnerability', 'advisory', 'detected'}}
+    candidates = []
+    for item in items:
+        title = item.get('title') if isinstance(item.get('title'), str) else ''
+        body = item.get('body') if isinstance(item.get('body'), str) else ''
+        haystack = f'{title} {body}'.lower()
+        shared = sorted(token for token in tokens if token in haystack)
+        if not shared:
+            continue
+        score = min(95, 35 + 20 * len(shared))
+        candidates.append({'number': item.get('number'), 'title': title, 'html_url': item.get('html_url'),
+                           'kind': 'pull_request' if isinstance(item.get('pull_request'), dict) else 'issue',
+                           'updated_at': item.get('updated_at'), 'match_score': score,
+                           'evidence': shared[:5], 'review_required': True})
+    candidates.sort(key=lambda candidate: (-candidate['match_score'], candidate['number'] or 0))
+    return jsonify({'candidates': candidates[:8], 'scanned': len(items), 'truncated': 'rel="next"' in response.headers.get('Link', '')})
 
 @api_bp.route('/repos/select', methods=['POST'])
 def select_repos():

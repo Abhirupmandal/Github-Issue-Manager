@@ -1,11 +1,13 @@
 # IssueAgent - AI-Powered GitHub Issue Manager
 
-IssueAgent is a full-stack AI agent that triages, analyzes and manages GitHub issues. It calls Gemini Flash Lite (the `gemini-flash-lite-latest` model alias) for issue analysis and chat-driven commands, and gives you a real-time view of your repositories with an undoable audit trail.
+IssueAgent is a maintainer workspace for GitHub issue triage and repository security findings. It uses Gemini Flash Lite (the `gemini-flash-lite-latest` model alias) for issue analysis and chat-driven commands, and presents GitHub security alerts with source evidence and human-controlled workflows.
 
 ## Features
 
 - **AI Analysis**: Automatic summarization, priority detection and label suggestions with Gemini Flash Lite.
 - **Human-reviewed triage inbox**: Analyze open issues, review label suggestions with rationale and confidence, then approve labels individually or in batches. Approved labels are logged; skipped items stay in the current browser.
+- **Security Center and cases**: Review GitHub Dependabot, code-scanning, and secret-scanning alerts across monitored repositories. Promote a verified open finding to an investigation case and track its status. Results link to GitHub evidence and never expose secret values.
+- **Security case to issue/PR linking**: Get explainable, same-repository suggestions based on matching terms in open GitHub issues and pull requests. Review the matching terms, then explicitly confirm the link; IssueAgent verifies the item is still open on GitHub and records the decision. Suggestions are heuristic and may miss relevant work or include false matches.
 - **Natural Language Commands**: Bulk manage issues by simply typing "Close all stale issues".
 - **Agent Modes**: Toggle between Manual (Human-in-the-loop) and Auto (Autonomous) modes.
 - **Audit Trail**: Every action is logged, with a best-effort undo for closed issues.
@@ -15,9 +17,23 @@ IssueAgent is a full-stack AI agent that triages, analyzes and manages GitHub is
 
 ## Triage Inbox
 
-The triage inbox works across the first 30 open issues returned by the API. Analyze one issue or the current queue, inspect its AI summary, rationale, priority and confidence estimate, then apply the suggested GitHub label only after review. Batch approval applies the analyzed labels for the selected issues. Each applied label is recorded in the Activity Log. Skipping an issue hides it from the review queue on that browser; skip decisions are stored locally and are not shared across devices.
+The triage inbox works across the first 30 open issues returned by the API. Analyze one issue or the current queue, inspect its AI summary, rationale, priority and confidence estimate, then apply the suggested GitHub label only after review. Batch approval reports how many changes succeeded and failed. Applied and skipped decisions are stored per GitHub username in that browser; edits to an issue title or body return it to review. Decisions are not synced across devices.
 
 AI suggestions are estimates. Review the issue and proposed label before applying a change.
+
+## Security Center
+
+The Security Center reads open Dependabot, code-scanning, and secret-scanning alerts from up to 20 monitored repositories per source refresh and shows up to 100 alerts per repository. It displays GitHub-provided severity, advisory identifiers, affected package/version information, code locations, and patch guidance when available. Secret scanning results intentionally exclude the secret value. Alert details link back to GitHub as the source of truth. IssueAgent reports when results are permission-limited or paginated; it does not dismiss alerts or apply fixes.
+
+An open finding can be promoted to a persistent security case after the backend verifies it is still open in GitHub. Cases are scoped to the signed-in user and can be marked new, investigating, accepted, or resolved. Status changes are recorded in the Activity Log; resolving a case is an analyst decision and does not dismiss the GitHub alert.
+
+For each case, IssueAgent can inspect up to 100 recently updated open issues and pull requests in the same monitored repository and suggest possible links from title-term overlap. Matching terms are shown as evidence, but suggestions are not proof. A human must confirm a link, and the backend rechecks the selected item with GitHub before saving it. If you already have a database from an earlier version, run `python -m backend.migrate_db` from the repository root to add the optional linked-work-item fields before using this feature.
+
+GitHub alert visibility depends on repository configuration and account access. The OAuth authorization requests `security_events`; if GitHub reports that access is missing, reconnect the account after updating the OAuth app authorization. Repositories where alerts are unavailable are reported individually rather than presented as clean.
+
+GitHub sign-in validates OAuth state and returns an IssueAgent session in the URL fragment; the GitHub access token is not returned to the frontend as the application bearer token. Application session tokens are stored hashed on the backend, expire after 30 days, and are revoked when signing out. After upgrading an existing installation, sign in with GitHub again to receive a new application session and the requested security-alert scope.
+
+See [SECURITY_ROADMAP.md](SECURITY_ROADMAP.md) for the planned security operations and enterprise SSO direction. Planned capabilities are marked separately from implemented features.
 
 ## Architecture
 

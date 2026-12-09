@@ -6,12 +6,13 @@ import Header from '../components/Header'
 import Sidebar from '../components/Sidebar'
 import { API_BASE } from '../config'
 
-const DECISIONS_KEY = 'issueagent_triage_decisions'
 const getDecisions = () => {
-  try { return JSON.parse(localStorage.getItem(DECISIONS_KEY) || '{}') } catch { return {} }
+  const account = localStorage.getItem('gh_username') || 'guest'
+  try { return JSON.parse(localStorage.getItem(`issueagent_triage_decisions:${account}`) || '{}') } catch { return {} }
 }
 const issueKey = issue => `${issue.repository?.full_name || issue.repository_url?.split('/').slice(-2).join('/')}#${issue.number}`
 const repoName = issue => issue.repository?.full_name || issue.repository_url?.split('/').slice(-2).join('/') || ''
+const issueSnapshot = issue => `${issue.title || ''}\u0000${issue.body || ''}`
 const confidenceColor = value => value >= 80 ? 'var(--accent-green)' : value >= 55 ? 'var(--accent-yellow)' : 'var(--accent-orange)'
 
 export default function TriageInbox() {
@@ -23,6 +24,7 @@ export default function TriageInbox() {
   const [loading, setLoading] = useState(true)
   const [analyzing, setAnalyzing] = useState({})
   const [applying, setApplying] = useState({})
+  const [batchApplying, setBatchApplying] = useState(false)
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('needs-review')
@@ -42,19 +44,27 @@ export default function TriageInbox() {
   }, [navigate])
 
   useEffect(() => { fetchIssues() }, [fetchIssues])
-  useEffect(() => { localStorage.setItem(DECISIONS_KEY, JSON.stringify(decisions)) }, [decisions])
+  useEffect(() => {
+    const account = localStorage.getItem('gh_username') || 'guest'
+    localStorage.setItem(`issueagent_triage_decisions:${account}`, JSON.stringify(decisions))
+  }, [decisions])
+
+  const hasCurrentDecision = issue => {
+    const decision = decisions[issueKey(issue)]
+    return Boolean(decision && (!decision.issueSnapshot || decision.issueSnapshot === issueSnapshot(issue)))
+  }
 
   const visibleIssues = useMemo(() => issues.filter(issue => {
-    const decision = decisions[issueKey(issue)]
-    if (filter === 'needs-review' && decision) return false
-    if (filter === 'reviewed' && !decision) return false
+    const reviewed = hasCurrentDecision(issue)
+    if (filter === 'needs-review' && reviewed) return false
+    if (filter === 'reviewed' && !reviewed) return false
     const haystack = `${issue.title} ${repoName(issue)}`.toLowerCase()
     return haystack.includes(query.toLowerCase())
   }), [issues, decisions, filter, query])
 
   const analyze = async issue => {
     const key = issueKey(issue)
-    if (analyses[key] || analyzing[key]) return
+    if (analyses[key]?.issueSnapshot === issueSnapshot(issue) || analyzing[key]) return
     setAnalyzing(prev => ({ ...prev, [key]: true }))
     try {
       const token = localStorage.getItem('gh_token')
@@ -65,7 +75,7 @@ export default function TriageInbox() {
       })
       const data = await response.json()
       if (!response.ok || data.error) throw new Error(data.error || 'Analysis failed')
-      setAnalyses(prev => ({ ...prev, [key]: { ...data, confidence: Number(data.confidence) || 60 } }))
+      setAnalyses(prev => ({ ...prev, [key]: { ...data, confidence: Number(data.confidence) || 60, issueSnapshot: issueSnapshot(issue) } }))
     } catch (error) { setNotice(`${key}: ${error.message}`) }
     finally { setAnalyzing(prev => ({ ...prev, [key]: false })) }
   }
@@ -74,7 +84,7 @@ export default function TriageInbox() {
     for (const issue of visibleIssues) await analyze(issue)
   }
 
-  const applySuggestion = async issue => {
+  const applySuggestion = async (issue, { quiet = false } = {}) => {
     const key = issueKey(issue)
     const suggestion = analyses[key]
     if (!suggestion?.label) return
@@ -87,24 +97,37 @@ export default function TriageInbox() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not apply label')
-      setDecisions(prev => ({ ...prev, [key]: { status: 'approved', label: suggestion.label, at: new Date().toISOString() } }))
+      setDecisions(prev => ({ ...prev, [key]: { status: 'approved', label: suggestion.label, at: new Date().toISOString(), issueSnapshot: issueSnapshot(issue) } }))
       setSelected(prev => prev.filter(value => value !== key))
-      setNotice(`Applied “${suggestion.label}” to ${key}`)
-    } catch (error) { setNotice(`${key}: ${error.message}`) }
+      if (!quiet) setNotice(`Applied “${suggestion.label}” to ${key}`)
+      return true
+    } catch (error) {
+      if (!quiet) setNotice(`${key}: ${error.message}`)
+      return false
+    }
     finally { setApplying(prev => ({ ...prev, [key]: false })) }
   }
 
   const dismiss = issue => {
     const key = issueKey(issue)
-    setDecisions(prev => ({ ...prev, [key]: { status: 'skipped', at: new Date().toISOString() } }))
+    setDecisions(prev => ({ ...prev, [key]: { status: 'skipped', at: new Date().toISOString(), issueSnapshot: issueSnapshot(issue) } }))
     setSelected(prev => prev.filter(value => value !== key))
   }
 
   const selectedIssues = visibleIssues.filter(issue => selected.includes(issueKey(issue)))
   const approveSelected = async () => {
-    const ready = selectedIssues.filter(issue => analyses[issueKey(issue)]?.label)
-    for (const issue of ready) await applySuggestion(issue)
-    if (!ready.length) setNotice('Analyze selected issues before applying suggestions.')
+    const ready = selectedIssues.filter(issue => {
+      const analysis = analyses[issueKey(issue)]
+      return analysis?.label && analysis.issueSnapshot === issueSnapshot(issue)
+    })
+    if (!ready.length) { setNotice('Analyze selected issues before applying suggestions.'); return }
+    setBatchApplying(true)
+    try {
+      let succeeded = 0
+      for (const issue of ready) if (await applySuggestion(issue, { quiet: true })) succeeded += 1
+      const failed = ready.length - succeeded
+      setNotice(failed ? `Batch complete: ${succeeded} applied, ${failed} failed. Failed items remain available to retry.` : `Batch complete: all ${succeeded} labels were applied.`)
+    } finally { setBatchApplying(false) }
   }
 
   const toggleSelected = (key, checked) => setSelected(prev => checked ? [...new Set([...prev, key])] : prev.filter(value => value !== key))
@@ -115,14 +138,14 @@ export default function TriageInbox() {
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
         <div className="triage-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginBottom: 20 }}>
           {[
-            { label: 'Needs review', value: issues.filter(issue => !decisions[issueKey(issue)]).length, icon: AlertTriangle, color: 'var(--accent-yellow)' },
-            { label: 'Analyzed', value: Object.keys(analyses).length, icon: Sparkles, color: 'var(--accent-blue)' },
-            { label: 'Reviewed', value: Object.keys(decisions).length, icon: CheckCheck, color: 'var(--accent-green)' },
+            { label: 'Needs review', value: issues.filter(issue => !hasCurrentDecision(issue)).length, icon: AlertTriangle, color: 'var(--accent-yellow)' },
+            { label: 'Analyzed', value: issues.filter(issue => analyses[issueKey(issue)]?.issueSnapshot === issueSnapshot(issue)).length, icon: Sparkles, color: 'var(--accent-blue)' },
+            { label: 'Reviewed', value: issues.filter(hasCurrentDecision).length, icon: CheckCheck, color: 'var(--accent-green)' },
           ].map(item => <div key={item.label} className="card" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}><item.icon size={18} color={item.color} /><div><div style={{ fontSize: 20, fontWeight: 800 }}>{item.value}</div><div style={{ color: 'var(--text-muted)', fontSize: 12 }}>{item.label}</div></div></div>)}
         </div>
 
         <div className="card" style={{ padding: 18, marginBottom: 16, borderColor: '#58a6ff33', background: 'linear-gradient(120deg, #58a6ff0c, #a371f70a)' }}>
-          <div className="triage-callout" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ padding: 9, borderRadius: 10, background: '#58a6ff1a' }}><Sparkles size={18} color="var(--accent-blue)" /></div><div style={{ flex: 1 }}><div style={{ fontWeight: 700, marginBottom: 5 }}>Human reviewed by design</div><div style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>IssueAgent proposes a label and explains its reasoning. Nothing is changed on GitHub until you approve it. Skipped items stay out of this inbox on this device.</div></div><button className="btn btn-primary" onClick={analyzeAll} disabled={loading || visibleIssues.length === 0} style={{ whiteSpace: 'nowrap', gap: 8 }}><Sparkles size={14} /> Analyze queue</button></div>
+        <div className="triage-callout" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ padding: 9, borderRadius: 10, background: '#58a6ff1a' }}><Sparkles size={18} color="var(--accent-blue)" /></div><div style={{ flex: 1 }}><div style={{ fontWeight: 700, marginBottom: 5 }}>Human reviewed by design</div><div style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>IssueAgent proposes a label and explains its reasoning. Nothing is changed on GitHub until you approve it. Review decisions stay on this browser for this account; edits to an issue’s title or description bring it back for review.</div></div><button className="btn btn-primary" onClick={analyzeAll} disabled={loading || visibleIssues.length === 0} style={{ whiteSpace: 'nowrap', gap: 8 }}><Sparkles size={14} /> Analyze queue</button></div>
         </div>
 
         {notice && <div role="status" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 9, border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 10 }}>{notice}<button onClick={() => setNotice('')} aria-label="Dismiss message" style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}><X size={15} /></button></div>}
@@ -132,11 +155,11 @@ export default function TriageInbox() {
           <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, minWidth: 190, padding: '8px 10px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 9 }}><Search size={14} color="var(--text-muted)" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search issues or repos" style={{ color: 'var(--text-primary)', background: 'transparent', border: 0, outline: 0, width: '100%', font: 'inherit', fontSize: 12 }} /></label>
         </div>
 
-        {selected.length > 0 && <div className="triage-selection-bar" style={{ position: 'sticky', top: 76, zIndex: 5, padding: '10px 14px', marginBottom: 10, background: 'var(--bg-card)', border: '1px solid #58a6ff66', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 24px #0004' }}><span style={{ fontSize: 13, fontWeight: 600 }}>{selected.length} selected</span><button className="btn btn-primary" onClick={approveSelected} style={{ gap: 7, fontSize: 12 }}><Check size={14} /> Apply analyzed labels</button><button className="btn btn-secondary" onClick={() => setSelected([])} style={{ fontSize: 12 }}>Clear selection</button></div>}
+        {selected.length > 0 && <div className="triage-selection-bar" style={{ position: 'sticky', top: 76, zIndex: 5, padding: '10px 14px', marginBottom: 10, background: 'var(--bg-card)', border: '1px solid #58a6ff66', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 24px #0004' }}><span style={{ fontSize: 13, fontWeight: 600 }}>{selected.length} selected</span><button className="btn btn-primary" onClick={approveSelected} disabled={batchApplying} style={{ gap: 7, fontSize: 12 }}>{batchApplying ? <Loader2 size={14} className="spin" /> : <Check size={14} />}{batchApplying ? ' Applying…' : ' Apply analyzed labels'}</button><button className="btn btn-secondary" onClick={() => setSelected([])} disabled={batchApplying} style={{ fontSize: 12 }}>Clear selection</button></div>}
 
         <div style={{ display: 'grid', gap: 12 }}>
           {loading ? <div className="card" style={{ padding: 34, textAlign: 'center', color: 'var(--text-muted)' }}><Loader2 className="spin" size={20} /></div> : visibleIssues.map((issue, index) => {
-            const key = issueKey(issue), analysis = analyses[key], decision = decisions[key]
+            const key = issueKey(issue), analysis = analyses[key]?.issueSnapshot === issueSnapshot(issue) ? analyses[key] : null, decision = hasCurrentDecision(issue) ? decisions[key] : null
             const repo = repoName(issue), parts = repo.split('/')
             return <motion.article key={key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.025, 0.2) }} className="card" style={{ padding: 18, borderColor: selected.includes(key) ? '#58a6ff77' : undefined }}>
               <div className="triage-issue-layout" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>

@@ -1,9 +1,11 @@
 from flask import Blueprint, jsonify, request, redirect, current_app, session
-from flask_cors import CORS
 import requests
 import uuid
+import secrets
+from urllib.parse import urlencode
 from backend.extensions import db
 from backend.models import User
+from backend.services.auth_service import get_user_for_app_token, issue_app_session, revoke_app_session
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -15,9 +17,9 @@ GITHUB_USER_URL = "https://api.github.com/user"
 def github_login():
     client_id = current_app.config['GITHUB_CLIENT_ID']
     redirect_uri = current_app.config['GITHUB_REDIRECT_URI']
-    scope = "user:email repo"
-    
-    auth_url = f"{GITHUB_AUTH_URL}?client_id={client_id}&redirect_uri={redirect_uri}&scope={scope}"
+    state = secrets.token_urlsafe(32)
+    session['github_oauth_state'] = state
+    auth_url = f"{GITHUB_AUTH_URL}?{urlencode({'client_id': client_id, 'redirect_uri': redirect_uri, 'scope': 'user:email repo security_events', 'state': state})}"
     return jsonify({'url': auth_url})
 
 @auth_bp.route('/callback')
@@ -25,6 +27,10 @@ def github_callback():
     code = request.args.get('code')
     if not code:
         return jsonify({'error': 'No code provided'}), 400
+
+    expected_state = session.pop('github_oauth_state', None)
+    if not expected_state or not secrets.compare_digest(expected_state, request.args.get('state', '')):
+        return jsonify({'error': 'Invalid OAuth state. Start the GitHub sign-in flow again.'}), 400
         
     token_response = requests.post(
         GITHUB_TOKEN_URL,
@@ -34,7 +40,8 @@ def github_callback():
             "client_secret": current_app.config['GITHUB_CLIENT_SECRET'],
             "code": code,
             "redirect_uri": current_app.config['GITHUB_REDIRECT_URI']
-        }
+        },
+        timeout=15
     )
     
     token_data = token_response.json()
@@ -45,8 +52,11 @@ def github_callback():
         
     user_response = requests.get(
         GITHUB_USER_URL,
-        headers={"Authorization": f"token {access_token}"}
+        headers={"Authorization": f"token {access_token}"},
+        timeout=15
     )
+    if not user_response.ok:
+        return jsonify({'error': 'GitHub could not verify the signed-in account'}), 401
     user_data = user_response.json()
     
     user = User.query.filter_by(github_id=str(user_data['id'])).first()
@@ -66,13 +76,17 @@ def github_callback():
         user.avatar_url = user_data.get('avatar_url')
         
     db.session.commit()
-    
-    frontend_url = "http://localhost:5173/repos"
 
-    return redirect(f"{frontend_url}?token={access_token}&username={user.username}")
+    app_token = issue_app_session(user)
+    frontend_url = current_app.config['FRONTEND_URL'].rstrip('/')
+    fragment = urlencode({'token': app_token, 'username': user.username})
+    return redirect(f"{frontend_url}/repos#{fragment}")
 
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
+    authorization = request.headers.get('Authorization', '')
+    token = authorization[len('Bearer '):].strip() if authorization.startswith('Bearer ') else ''
+    revoke_app_session(token)
     return jsonify({'message': 'Logged out successfully'})
 
 @auth_bp.route('/me')
@@ -82,7 +96,9 @@ def get_me():
     if not token:
         return jsonify({'error': 'Unauthorized'}), 401
         
-    user = User.query.filter_by(access_token=token.replace('Bearer ', '')).first()
+    if not token.startswith('Bearer '):
+        return jsonify({'error': 'Unauthorized'}), 401
+    user = get_user_for_app_token(token[len('Bearer '):].strip())
     if not user:
         return jsonify({'error': 'User not found'}), 404
         
@@ -117,9 +133,10 @@ def register():
     db.session.add(user)
     db.session.commit()
     
+    app_token = issue_app_session(user)
     return jsonify({
         'message': 'User registered successfully',
-        'token': user.access_token,
+        'token': app_token,
         'username': user.username
     }), 201
 
@@ -140,8 +157,9 @@ def login():
     if not user.access_token:
         user.access_token = f"local_{uuid.uuid4().hex}"
         db.session.commit()
+    app_token = issue_app_session(user)
     return jsonify({
-        'token': user.access_token,
+        'token': app_token,
         'username': user.username,
         'name': user.name,
         'avatar_url': user.avatar_url,
