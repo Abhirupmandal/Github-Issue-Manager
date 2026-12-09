@@ -113,7 +113,7 @@ export default function TriageInbox() {
     <Header title="Triage Inbox" subtitle="Review AI suggestions before they touch GitHub" actions={<button className="btn btn-secondary" onClick={fetchIssues} disabled={loading} style={{ gap: 8 }}><RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh</button>} />
     <div className="page-container" style={{ maxWidth: 1120 }}>
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginBottom: 20 }}>
+        <div className="triage-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginBottom: 20 }}>
           {[
             { label: 'Needs review', value: issues.filter(issue => !decisions[issueKey(issue)]).length, icon: AlertTriangle, color: 'var(--accent-yellow)' },
             { label: 'Analyzed', value: Object.keys(analyses).length, icon: Sparkles, color: 'var(--accent-blue)' },
@@ -122,24 +122,24 @@ export default function TriageInbox() {
         </div>
 
         <div className="card" style={{ padding: 18, marginBottom: 16, borderColor: '#58a6ff33', background: 'linear-gradient(120deg, #58a6ff0c, #a371f70a)' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ padding: 9, borderRadius: 10, background: '#58a6ff1a' }}><Sparkles size={18} color="var(--accent-blue)" /></div><div style={{ flex: 1 }}><div style={{ fontWeight: 700, marginBottom: 5 }}>Human reviewed by design</div><div style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>IssueAgent proposes a label and explains its reasoning. Nothing is changed on GitHub until you approve it. Skipped items stay out of this inbox on this device.</div></div><button className="btn btn-primary" onClick={analyzeAll} disabled={loading || visibleIssues.length === 0} style={{ whiteSpace: 'nowrap', gap: 8 }}><Sparkles size={14} /> Analyze queue</button></div>
+          <div className="triage-callout" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ padding: 9, borderRadius: 10, background: '#58a6ff1a' }}><Sparkles size={18} color="var(--accent-blue)" /></div><div style={{ flex: 1 }}><div style={{ fontWeight: 700, marginBottom: 5 }}>Human reviewed by design</div><div style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>IssueAgent proposes a label and explains its reasoning. Nothing is changed on GitHub until you approve it. Skipped items stay out of this inbox on this device.</div></div><button className="btn btn-primary" onClick={analyzeAll} disabled={loading || visibleIssues.length === 0} style={{ whiteSpace: 'nowrap', gap: 8 }}><Sparkles size={14} /> Analyze queue</button></div>
         </div>
 
         {notice && <div role="status" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 9, border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 10 }}>{notice}<button onClick={() => setNotice('')} aria-label="Dismiss message" style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}><X size={15} /></button></div>}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+        <div className="triage-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
           <div style={{ display: 'flex', gap: 6 }}>{[['needs-review', 'Needs review'], ['reviewed', 'Reviewed'], ['all', 'All']].map(([value, label]) => <button key={value} onClick={() => setFilter(value)} className="btn btn-secondary" style={{ fontSize: 12, color: filter === value ? 'var(--accent-blue)' : undefined, borderColor: filter === value ? '#58a6ff66' : undefined }}>{label}</button>)}</div>
           <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, minWidth: 190, padding: '8px 10px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 9 }}><Search size={14} color="var(--text-muted)" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search issues or repos" style={{ color: 'var(--text-primary)', background: 'transparent', border: 0, outline: 0, width: '100%', font: 'inherit', fontSize: 12 }} /></label>
         </div>
 
-        {selected.length > 0 && <div style={{ position: 'sticky', top: 76, zIndex: 5, padding: '10px 14px', marginBottom: 10, background: 'var(--bg-card)', border: '1px solid #58a6ff66', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 24px #0004' }}><span style={{ fontSize: 13, fontWeight: 600 }}>{selected.length} selected</span><button className="btn btn-primary" onClick={approveSelected} style={{ gap: 7, fontSize: 12 }}><Check size={14} /> Apply analyzed labels</button><button className="btn btn-secondary" onClick={() => setSelected([])} style={{ fontSize: 12 }}>Clear selection</button></div>}
+        {selected.length > 0 && <div className="triage-selection-bar" style={{ position: 'sticky', top: 76, zIndex: 5, padding: '10px 14px', marginBottom: 10, background: 'var(--bg-card)', border: '1px solid #58a6ff66', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 24px #0004' }}><span style={{ fontSize: 13, fontWeight: 600 }}>{selected.length} selected</span><button className="btn btn-primary" onClick={approveSelected} style={{ gap: 7, fontSize: 12 }}><Check size={14} /> Apply analyzed labels</button><button className="btn btn-secondary" onClick={() => setSelected([])} style={{ fontSize: 12 }}>Clear selection</button></div>}
 
         <div style={{ display: 'grid', gap: 12 }}>
           {loading ? <div className="card" style={{ padding: 34, textAlign: 'center', color: 'var(--text-muted)' }}><Loader2 className="spin" size={20} /></div> : visibleIssues.map((issue, index) => {
             const key = issueKey(issue), analysis = analyses[key], decision = decisions[key]
             const repo = repoName(issue), parts = repo.split('/')
             return <motion.article key={key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.025, 0.2) }} className="card" style={{ padding: 18, borderColor: selected.includes(key) ? '#58a6ff77' : undefined }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+              <div className="triage-issue-layout" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                 {!decision && <input aria-label={`Select ${key}`} type="checkbox" checked={selected.includes(key)} onChange={event => toggleSelected(key, event.target.checked)} style={{ marginTop: 5, accentColor: '#58a6ff' }} />}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 7 }}><CircleDot size={14} color="var(--accent-green)" /><span style={{ color: 'var(--text-muted)', fontSize: 12 }}>{repo} · #{issue.number}</span>{issue.created_at && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>opened {new Date(issue.created_at).toLocaleDateString()}</span>}{decision && <span style={{ fontSize: 11, color: decision.status === 'approved' ? 'var(--accent-green)' : 'var(--text-muted)' }}>{decision.status === 'approved' ? `Applied “${decision.label}”` : 'Skipped'}</span>}</div>
@@ -154,7 +154,7 @@ export default function TriageInbox() {
                   </div>}
                   {decision?.status === 'approved' && <div style={{ marginTop: 12, color: 'var(--accent-green)', fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}><Check size={14} /> Label applied and recorded in Activity Log</div>}
                 </div>
-                {!decision && <div style={{ display: 'flex', flexDirection: 'column', gap: 7, minWidth: 142 }}>
+                {!decision && <div className="triage-issue-actions" style={{ display: 'flex', flexDirection: 'column', gap: 7, minWidth: 142 }}>
                   {!analysis && <button className="btn btn-secondary" onClick={() => analyze(issue)} disabled={analyzing[key]} style={{ fontSize: 12, gap: 7 }}>{analyzing[key] ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} Analyze</button>}
                   {analysis && <button className="btn btn-primary" onClick={() => applySuggestion(issue)} disabled={applying[key] || !analysis.label} style={{ fontSize: 12, gap: 7 }}>{applying[key] ? <Loader2 size={13} className="spin" /> : <Check size={13} />} Apply label</button>}
                   <button className="btn btn-secondary" onClick={() => dismiss(issue)} style={{ fontSize: 12 }}>Skip for now</button>
