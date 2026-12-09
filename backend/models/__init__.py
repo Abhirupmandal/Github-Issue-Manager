@@ -68,3 +68,33 @@ class ChatMessage(db.Model):
     role = db.Column(db.String(20), nullable=False)
     content = db.Column(db.Text, nullable=False)
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+
+class SecurityCase(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    finding_id = db.Column(db.String(300), nullable=False)
+    source = db.Column(db.String(40), nullable=False)
+    repository = db.Column(db.String(200), nullable=False)
+    alert_number = db.Column(db.Integer, nullable=False)
+    title = db.Column(db.String(500), nullable=False)
+    severity = db.Column(db.String(30), nullable=False, default='unknown')
+    status = db.Column(db.String(30), nullable=False, default='new')
+    evidence_url = db.Column(db.String(500))
+    linked_work_item_number = db.Column(db.Integer)
+    linked_work_item_title = db.Column(db.String(500))
+    linked_work_item_url = db.Column(db.String(500))
+    linked_work_item_kind = db.Column(db.String(20))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'finding_id', name='uq_security_case_user_finding'),
+    )
+
+class AppSession(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)

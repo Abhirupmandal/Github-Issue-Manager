@@ -5,7 +5,7 @@ import {
   LayoutDashboard, GitBranch, CircleDot,
   Activity, Settings, User, ChevronRight, Zap, Bot, Sparkles,
   Database, LogOut, ArrowLeftRight,
-  Star, Building2, Palette
+  Star, Building2, Palette, ShieldCheck
 } from 'lucide-react'
 import axios from 'axios'
 import { io } from 'socket.io-client'
@@ -19,6 +19,7 @@ const navItems = [
   { icon: Database, label: 'Repositories', path: '/repos' },
   { icon: CircleDot, label: 'Issues', path: '/issues' },
   { icon: Sparkles, label: 'Triage Inbox', path: '/triage' },
+  { icon: ShieldCheck, label: 'Security Center', path: '/security' },
   { icon: GitBranch, label: 'PR Review', path: '/prs' },
   { icon: Building2, label: 'Org Health', path: '/org-health' },
   { icon: Bot, label: 'AI Agent', path: '/agent' },
@@ -91,6 +92,8 @@ export default function Sidebar() {
   }, [menuOpen])
 
   const handleLogout = () => {
+    const token = localStorage.getItem('gh_token')
+    if (token) fetch(`${API}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {})
     localStorage.removeItem('gh_token')
     localStorage.removeItem('gh_username')
     localStorage.removeItem('gh_avatar')

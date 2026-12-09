@@ -14,6 +14,7 @@ import Profile from './pages/Profile'
 import OrgHealth from './pages/OrgHealth'
 import PullRequests from './pages/PullRequests'
 import TriageInbox from './pages/TriageInbox'
+import SecurityCenter from './pages/SecurityCenter'
 
 import CommandMenu from './components/CommandMenu'
 
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/issues" element={<IssuesList />} />
         <Route path="/triage" element={<TriageInbox />} />
+        <Route path="/security" element={<SecurityCenter />} />
         <Route path="/issues/:owner/:repo/:number" element={<IssueDetail />} />
         <Route path="/agent" element={<AgentChat />} />
         <Route path="/activity" element={<ActivityLog />} />

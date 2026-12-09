@@ -65,6 +65,8 @@ export default function Header({ title, subtitle, actions }) {
   }
 
   const handleLogout = () => {
+    const token = localStorage.getItem('gh_token')
+    if (token) fetch(`${API}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {})
     localStorage.removeItem('gh_token')
     localStorage.removeItem('gh_username')
     localStorage.removeItem('gh_avatar')

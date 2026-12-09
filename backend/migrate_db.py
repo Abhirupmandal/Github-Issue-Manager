@@ -23,4 +23,21 @@ with app.app_context():
         db.session.commit()
         print("Column added successfully.")
 
+    security_case_columns = {
+        'linked_work_item_number': 'INTEGER',
+        'linked_work_item_title': 'VARCHAR(500)',
+        'linked_work_item_url': 'VARCHAR(500)',
+        'linked_work_item_kind': 'VARCHAR(20)',
+    }
+    for column, column_type in security_case_columns.items():
+        try:
+            db.session.execute(text(f'SELECT {column} FROM security_case LIMIT 1'))
+            print(f"Column '{column}' already exists on 'security_case'.")
+        except Exception:
+            db.session.rollback()
+            print(f"Adding '{column}' column to 'security_case' table...")
+            db.session.execute(text(f'ALTER TABLE security_case ADD COLUMN {column} {column_type}'))
+            db.session.commit()
+            print("Column added successfully.")
+
     print("Database migration completed.")

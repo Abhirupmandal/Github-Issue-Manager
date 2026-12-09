@@ -37,10 +37,12 @@ export default function RepoSelector() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
+    const params = new URLSearchParams(window.location.hash.slice(1))
     const token = params.get('token')
     if (token) {
       localStorage.setItem('gh_token', token)
+      const username = params.get('username')
+      if (username) localStorage.setItem('gh_username', username)
       window.history.replaceState({}, document.title, "/repos")
     }
 
