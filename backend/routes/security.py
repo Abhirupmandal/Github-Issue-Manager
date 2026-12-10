@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, current_app, request, jsonify
 
 security_bp = Blueprint('security', __name__)
 
@@ -12,7 +12,7 @@ def csp_report():
     data = request.get_json(silent=True) or {}
     # Log the CSP violation for tuning the policy
     # In production, send to external service or database
-    app.logger.warning('CSP violation: %s', data)
+    current_app.logger.warning('CSP violation: %s', data)
     return '', 204
 
 
