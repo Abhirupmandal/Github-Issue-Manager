@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 
@@ -105,12 +106,12 @@ def create_app(config_class=Config):
             response.headers['X-Frame-Options'] = 'DENY'
             # Control referrer information sent to other sites.
             response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-            # Request ID for incident correlation across logs.
+                        # Request ID for incident correlation across logs.
             response.headers['X-Request-ID'] = str(uuid.uuid4())
             return response
     
-
     from backend.routes.health import health_bp
+
     from backend.routes.auth import auth_bp
     from backend.routes.api import api_bp
 
