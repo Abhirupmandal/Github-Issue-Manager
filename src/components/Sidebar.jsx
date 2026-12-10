@@ -95,6 +95,7 @@ export default function Sidebar() {
     
     localStorage.removeItem('gh_username')
     localStorage.removeItem('gh_avatar')
+    localStorage.removeItem('gh_is_local')
     navigate('/login')
   }
 

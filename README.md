@@ -76,7 +76,7 @@ Copy `.env.example` to `.env` and fill in the values. Key backend variables:
 - `FLASK_DEBUG`: Set to `1`/`true` to enable debug mode. Defaults to off.
 - `FLASK_HOST`: Bind host. Defaults to `127.0.0.1`.
 - `FLASK_PORT`: Bind port. Defaults to `5000`.
-- `FLASK_ENV`: Set to `production` to enable secure (HTTPS-only) cookies. Defaults to insecure for local dev.
+- `FLASK_ENV`: Set to `production` to enable secure (HTTPS-only) cookies. If it is unset or not `production`, the `ia_token` cookie is **not** Secure and can travel over HTTP. Use a non-production value only for local development, and always set `FLASK_ENV=production` on a deployed server.
 
 ### 2. Run the Application
 From `backend/`:

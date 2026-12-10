@@ -20,9 +20,8 @@ export default function PullRequests() {
   const fetchPRs = async () => {
     setLoading(true)
     try {
-      const token = null
       const res = await fetch(`${API_BASE}/api/issues?state=open`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await res.json()
       
@@ -43,10 +42,9 @@ export default function PullRequests() {
       const urlParts = pr.repository_url.split('/')
       const owner = urlParts[urlParts.length - 2]
       const repo = urlParts[urlParts.length - 1]
-      const token = null
       
       const res = await fetch(`${API_BASE}/api/repos/${owner}/${repo}/prs/${pr.number}/predict`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await res.json()
       setPrediction(data)

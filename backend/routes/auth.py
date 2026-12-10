@@ -1,4 +1,3 @@
-import os
 from flask import Blueprint, jsonify, request, redirect, current_app, session
 import requests
 import uuid
@@ -6,13 +5,26 @@ import secrets
 from urllib.parse import urlencode
 from backend.extensions import db
 from backend.models import User
-from backend.services.auth_service import get_user_for_app_token, issue_app_session, revoke_app_session
+from backend.services.auth_service import SESSION_LIFETIME_DAYS, get_user_for_app_token, issue_app_session, revoke_app_session
 
 auth_bp = Blueprint('auth', __name__)
 
 GITHUB_AUTH_URL = "https://github.com/login/oauth/authorize"
 GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token"
 GITHUB_USER_URL = "https://api.github.com/user"
+SESSION_MAX_AGE = SESSION_LIFETIME_DAYS * 24 * 60 * 60
+
+
+def _set_session_cookie(response, token):
+    response.set_cookie(
+        'ia_token',
+        token,
+        httponly=True,
+        samesite='Lax',
+        secure=current_app.config.get('SESSION_COOKIE_SECURE', False),
+        max_age=SESSION_MAX_AGE,
+    )
+    return response
 
 @auth_bp.route('/github')
 def github_login():
@@ -82,16 +94,11 @@ def github_callback():
     frontend_url = current_app.config['FRONTEND_URL'].rstrip('/')
     fragment = urlencode({'username': user.username})
     response = redirect(f"{frontend_url}/repos#{fragment}")
-    response.set_cookie('ia_token', app_token, httponly=True, samesite='Lax', secure=os.environ.get('FLASK_ENV', '').lower() == 'production', max_age=30 * 24 * 60 * 60)
-    return response
+    return _set_session_cookie(response, app_token)
 
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
-    authorization = request.headers.get('Authorization', '')
-    if authorization.startswith('Bearer '):
-        token = authorization[len('Bearer '):].strip()
-    else:
-        token = request.cookies.get('ia_token')
+    token = request.cookies.get('ia_token')
     revoke_app_session(token)
     response = jsonify({'message': 'Logged out successfully'})
     response.delete_cookie('ia_token')
@@ -99,12 +106,7 @@ def logout():
 
 @auth_bp.route('/me')
 def get_me():
-    token = request.headers.get('Authorization')
-    if token and token.startswith('Bearer '):
-        token_val = token[len('Bearer '):].strip()
-    else:
-        token_val = request.cookies.get('ia_token')
-    user = get_user_for_app_token(token_val)
+    user = get_user_for_app_token(request.cookies.get('ia_token'))
     if not user:
         return jsonify({'error': 'Unauthorized'}), 401
         
@@ -145,8 +147,7 @@ def register():
         'message': 'User registered successfully',
         'username': user.username
     })
-    response.set_cookie('ia_token', app_token, httponly=True, samesite='Lax', secure=os.environ.get('FLASK_ENV', '').lower() == 'production', max_age=30 * 24 * 60 * 60)
-    return response, 201
+    return _set_session_cookie(response, app_token), 201
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
@@ -172,5 +173,4 @@ def login():
         'avatar_url': user.avatar_url,
         'is_trial': user.is_trial
     })
-    response.set_cookie('ia_token', app_token, httponly=True, samesite='Lax', secure=os.environ.get('FLASK_ENV', '').lower() == 'production', max_age=30 * 24 * 60 * 60)
-    return response
+    return _set_session_cookie(response, app_token)

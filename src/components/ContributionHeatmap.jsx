@@ -35,9 +35,8 @@ export default function ContributionHeatmap({ loading: externalLoading }) {
     if (Object.keys(data).length === 0) setLoading(true)
     
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/heatmap?year=${year}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const result = await response.json()
       setData(result)

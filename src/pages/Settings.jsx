@@ -4,6 +4,7 @@ import { Bell, Bot, Github, Palette, Shield, Key, Save, AlertTriangle, Monitor, 
 import Header from '../components/Header'
 import Sidebar from '../components/Sidebar'
 import ToggleSwitch from '../components/ToggleSwitch'
+import { API_BASE } from '../config'
 
 const TABS = [
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -42,10 +43,7 @@ export default function Settings() {
 
   const fetchSettings = async () => {
     try {
-      const token = null
-      const response = await fetch('http://127.0.0.1:5000/api/settings', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
+      const response = await fetch(`${API_BASE}/api/settings`)
       const data = await response.json()
       setSettings({
         auto_mode: data.auto_mode,
@@ -63,13 +61,11 @@ export default function Settings() {
   const handleSave = async () => {
     setLoading(true)
     try {
-      const token = null
       
       
-      await fetch('http://127.0.0.1:5000/api/settings/update', {
+      await fetch(`${API_BASE}/api/settings/update`, {
         method: 'POST',
         headers: { 
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({

@@ -17,12 +17,9 @@ def create_app(config_class=Config):
     vector_service.init_app(app)
 
     frontend_url = (app.config.get('FRONTEND_URL') or 'http://localhost:5173').rstrip('/')
-    secure_cookies = os.environ.get('FLASK_ENV', '').lower() == 'production'
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
-        SESSION_COOKIE_SECURE=secure_cookies,
         SESSION_COOKIE_SAMESITE='Lax',
-        REMEMBER_COOKIE_HTTPONLY=True,
     )
     allowed_origins = os.environ.get('ALLOWED_ORIGINS', frontend_url).split(',')
     allowed_origins = [origin.strip() for origin in allowed_origins if origin.strip()]

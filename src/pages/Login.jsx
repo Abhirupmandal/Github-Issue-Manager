@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Bot, Zap, Shield, CheckCircle2, Eye, EyeOff, ArrowRight, Github } from 'lucide-react'
 import { API_BASE } from '../config'
@@ -17,6 +17,7 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' })
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -35,7 +36,9 @@ export default function Login() {
       
       if (response.ok) {
         if (data.username) localStorage.setItem('gh_username', data.username)
-        navigate('/dashboard')
+        const requested = searchParams.get('redirect')
+        const redirect = requested?.startsWith('/') && !requested.startsWith('//') ? requested : '/dashboard'
+        navigate(redirect)
       } else {
         setError(data.error || 'Invalid credentials')
       }

@@ -19,9 +19,8 @@ export default function OrgHealth() {
 
   const fetchOrgs = async () => {
     try {
-      const token = null
       const res = await fetch(`${API_BASE}/api/orgs`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await res.json()
       setOrgs(Array.isArray(data) ? data : [])
@@ -40,9 +39,8 @@ export default function OrgHealth() {
     setSelectedOrg(orgLogin)
     setLoadingStats(true)
     try {
-      const token = null
       const res = await fetch(`${API_BASE}/api/orgs/${orgLogin}/stats`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await res.json()
       setStats(data)

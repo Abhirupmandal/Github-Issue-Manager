@@ -43,9 +43,8 @@ export default function ActivityLog() {
 
   const fetchActivity = async () => {
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/activity`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await response.json()
       setActivities(data)
@@ -58,10 +57,9 @@ export default function ActivityLog() {
 
   const handleUndo = async (id) => {
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/activity/${id}/undo`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       if (response.ok) {
         showNotification('Action undone successfully')

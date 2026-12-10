@@ -14,12 +14,6 @@ from backend.services.auth_service import get_user_for_app_token
 api_bp = Blueprint('api', __name__)
 
 def get_user_from_token():
-    token = request.headers.get('Authorization')
-    if token and token.startswith('Bearer '):
-        token_val = token[len('Bearer '):].strip()
-        user = get_user_for_app_token(token_val)
-        if user:
-            return user
     return get_user_for_app_token(request.cookies.get('ia_token'))
 
 @api_bp.route('/repos')
@@ -596,6 +590,7 @@ def analyze_issue():
             confidence = max(0, min(100, int(result.get('confidence', 60))))
         except (TypeError, ValueError):
             confidence = 60
+        result['confidence'] = confidence
 
         new_analysis = IssueAnalysis(
             issue_number=issue_number,
@@ -1089,7 +1084,6 @@ def get_heatmap_data():
     
     year_param = request.args.get('year')
     heatmap = {}
-    from datetime import datetime, timedelta
     
     if year_param:
         try:
@@ -1102,7 +1096,7 @@ def get_heatmap_data():
         except ValueError:
             return jsonify({'error': 'Invalid year format'}), 400
     else:
-        end_date = datetime.now()
+        end_date = datetime.now(timezone.utc)
         start_date = end_date - timedelta(days=365)
         from_str = None
         to_str = None

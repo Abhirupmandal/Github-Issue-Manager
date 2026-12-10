@@ -61,10 +61,9 @@ export default function AgentChat() {
 
   const fetchAgentData = async () => {
     try {
-      const token = null
       const [activityRes, settingsRes] = await Promise.all([
-        fetch(`${API_BASE}/api/activity`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${API_BASE}/api/settings`, { headers: { 'Authorization': `Bearer ${token}` } })
+        fetch(`${API_BASE}/api/activity`, {  }),
+        fetch(`${API_BASE}/api/settings`, {  })
       ])
       
       const activityData = await activityRes.json()
@@ -91,11 +90,9 @@ export default function AgentChat() {
     setAgentRunning(newState)
     
     try {
-      const token = null
       await fetch(`${API_BASE}/api/settings/update`, {
         method: 'POST',
         headers: { 
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ auto_mode: newState })

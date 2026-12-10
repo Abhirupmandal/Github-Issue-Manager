@@ -66,7 +66,10 @@ export default function Profile() {
   }, [navigate])
 
   const handleLogout = () => {
-    localStorage.clear()
+    fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
+    localStorage.removeItem('gh_username')
+    localStorage.removeItem('gh_avatar')
+    localStorage.removeItem('gh_is_local')
     navigate('/login')
   }
 

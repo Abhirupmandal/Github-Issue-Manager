@@ -27,14 +27,13 @@ export default function IssueDetail() {
 
   const fetchIssue = async () => {
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await response.json()
       
       const commentsResponse = await fetch(data.comments_url, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const commentsData = await commentsResponse.json()
       
@@ -53,11 +52,9 @@ export default function IssueDetail() {
   const fetchSimilar = async (issueData) => {
     setLoadingSimilar(true)
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/issues/duplicates`, {
         method: 'POST',
         headers: { 
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
@@ -90,10 +87,9 @@ export default function IssueDetail() {
   const handleCloseIssue = async () => {
     setClosing(true)
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}/close`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       if (response.ok) {
         showNotification('Issue closed successfully')
@@ -113,11 +109,9 @@ export default function IssueDetail() {
     if (!comment.trim()) return
     setActionLoading(true)
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}/comment`, {
         method: 'POST',
         headers: { 
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ body: comment })
@@ -140,11 +134,9 @@ export default function IssueDetail() {
 
   const handleAddLabel = async (labelName) => {
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/issues/${owner}/${repo}/${number}/label`, {
         method: 'POST',
         headers: { 
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ labels: [labelName] })

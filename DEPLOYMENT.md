@@ -23,9 +23,9 @@ This guide outlines the steps to deploy the application to production.
    - `FLASK_DEBUG`: (Optional) Set to `1`/`true` to enable debug mode. Defaults to off.
    - `FLASK_HOST`: (Optional) Bind host. Defaults to `127.0.0.1`.
    - `FLASK_PORT`: (Optional) Bind port. Defaults to `5000`.
-   - `FLASK_ENV`: (Optional) Set to `production` to enable secure cookies.
+   - `FLASK_ENV`: Set to `production` on a deployed server. This marks the `ia_token` cookie Secure, so browsers send it only over HTTPS. If it is unset or not `production`, the cookie is **not** Secure and can travel over HTTP. Use a non-production value only for local development.
 
-Notes: CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set.
+Notes: CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set. A production deploy without `FLASK_ENV=production` will issue non-Secure cookies.
 
 ## 2. Frontend (Vercel)
 
@@ -35,7 +35,7 @@ Notes: CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug 
 1. Connect your repository to [Vercel](https://vercel.com/).
 2. The default build settings for Vite should work.
 3. Add the following **Environment Variables**:
-   - `VITE_API_BASE_URL`: The URL of your deployed Render backend (e.g., `https://your-app.onrender.com`).
+   - `VITE_API_URL`: The URL of your deployed Render backend (e.g., `https://your-app.onrender.com`).
 4. Update the GitHub OAuth **Callback URL** in your GitHub Developer Settings to point to your Vercel production URL.
 
 ## 3. Production Build Instructions

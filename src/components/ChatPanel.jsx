@@ -23,9 +23,8 @@ export default function ChatPanel({ embedded = false }) {
 
   const fetchSessions = async () => {
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/chat/sessions`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await response.json()
       if (Array.isArray(data)) setSessions(data)
@@ -36,9 +35,8 @@ export default function ChatPanel({ embedded = false }) {
 
   const fetchHistory = async () => {
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/chat/history`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        
       })
       const data = await response.json()
       if (Array.isArray(data) && data.length > 0) {
@@ -73,11 +71,9 @@ export default function ChatPanel({ embedded = false }) {
     setLoading(true)
 
     try {
-      const token = null
       const response = await fetch(`${API_BASE}/api/chat-command`, {
         method: 'POST',
         headers: { 
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ command: commandText })

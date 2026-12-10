@@ -40,7 +40,7 @@ export default function RepoSelector() {
     const params = new URLSearchParams(window.location.hash.slice(1))
     const username = params.get('username')
     if (username) localStorage.setItem('gh_username', username)
-    if (params.get('token') || params.get('username')) {
+    if (params.get('username')) {
       window.history.replaceState({}, document.title, "/repos")
     }
 

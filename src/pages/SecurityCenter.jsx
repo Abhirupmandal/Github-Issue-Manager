@@ -34,9 +34,7 @@ export default function SecurityCenter() {
     setLoading(true)
     setNotice('')
     try {
-      const response = await fetch(`${API_BASE}/api/security/alerts?source=${encodeURIComponent(selectedSource)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+      const response = await fetch(`${API_BASE}/api/security/alerts?source=${encodeURIComponent(selectedSource)}`)
       const data = await response.json()
       if (response.status === 401) {
         
@@ -46,7 +44,7 @@ export default function SecurityCenter() {
       if (!response.ok) throw new Error(data.error || 'Could not load security alerts.')
       setAlerts(Array.isArray(data.alerts) ? data.alerts : [])
       setRepositories(Array.isArray(data.repositories) ? data.repositories : [])
-      const casesResponse = await fetch(`${API_BASE}/api/security/cases`, { headers: { Authorization: `Bearer ${token}` } })
+      const casesResponse = await fetch(`${API_BASE}/api/security/cases`)
       if (casesResponse.ok) {
         const caseData = await casesResponse.json()
         setCases(Array.isArray(caseData) ? caseData : [])
@@ -69,7 +67,7 @@ export default function SecurityCenter() {
     try {
       const response = await fetch(`${API_BASE}/api/security/cases`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ source: alert.source, repository: alert.repository, alert_number: alert.number }),
       })
       const data = await response.json()
@@ -87,7 +85,7 @@ export default function SecurityCenter() {
     try {
       const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${null}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       })
       const data = await response.json()
@@ -101,9 +99,7 @@ export default function SecurityCenter() {
   const findRelatedWork = async securityCase => {
     setLoadingRelated(prev => ({ ...prev, [securityCase.id]: true }))
     try {
-      const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}/related-work`, {
-        headers: { Authorization: `Bearer ${null}` },
-      })
+      const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}/related-work`)
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not find related GitHub work.')
       setRelatedWork(prev => ({ ...prev, [securityCase.id]: data }))
@@ -119,7 +115,7 @@ export default function SecurityCenter() {
     try {
       const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}/related-work`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${null}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ number: candidate.number }),
       })
       const data = await response.json()
@@ -137,7 +133,7 @@ export default function SecurityCenter() {
   const removeRelatedWork = async securityCase => {
     try {
       const response = await fetch(`${API_BASE}/api/security/cases/${securityCase.id}/related-work`, {
-        method: 'DELETE', headers: { Authorization: `Bearer ${null}` },
+        method: 'DELETE',
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not remove the link.')
