@@ -59,7 +59,7 @@ def create_app(config_class=Config):
             SESSION_COOKIE_SAMESITE='Lax',
         )
         # Minimal security headers in development so the pattern is visible.
-        if app.config.get('IS_PRODUCTION') is False and app.config.get('FLASK_DEBUG') != '1':
+        if app.config.get('FLASK_DEBUG') != '1':
             @app.after_request
             def dev_headers(response):
                 response.headers['X-Content-Type-Options'] = 'nosniff'
