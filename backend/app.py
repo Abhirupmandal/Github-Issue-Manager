@@ -1,4 +1,5 @@
 import os
+import uuid
 
 from flask import Flask
 from flask_cors import CORS
@@ -96,6 +97,8 @@ def create_app(config_class=Config):
             response.headers['X-Frame-Options'] = 'DENY'
             # Control referrer information sent to other sites.
             response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+            # Request ID for incident correlation across logs.
+            response.headers['X-Request-ID'] = str(uuid.uuid4())
             return response
     
 
