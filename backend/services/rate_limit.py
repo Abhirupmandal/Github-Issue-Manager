@@ -45,4 +45,5 @@ class RateLimiter:
 
 login_ip_limiter = RateLimiter(limit=10, window_seconds=15 * 60)
 login_email_limiter = RateLimiter(limit=5, window_seconds=15 * 60)
+login_user_limiter = RateLimiter(limit=5, window_seconds=15 * 60)
 ai_limiter = RateLimiter(limit=60, window_seconds=60 * 60)

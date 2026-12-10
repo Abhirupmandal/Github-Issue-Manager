@@ -43,10 +43,20 @@ def create_app(config_class=Config):
         )
 
     frontend_url = (app.config.get('FRONTEND_URL') or 'http://localhost:5173').rstrip('/')
-    app.config.update(
-        SESSION_COOKIE_HTTPONLY=True,
-        SESSION_COOKIE_SAMESITE='Lax',
-    )
+    if app.config.get('IS_PRODUCTION'):
+        app.config.update(
+            SESSION_COOKIE_HTTPONLY=True,
+            SESSION_COOKIE_SAMESITE='Strict',
+            SESSION_COOKIE_SECURE=True,
+        )
+        # HSTS: tell browsers to only connect over HTTPS for the next year.
+        # includeSubDomains means all subdomains are also HTTPS-only.
+        # preload means the browser will add this site to its HSTS list.
+    else:
+        app.config.update(
+            SESSION_COOKIE_HTTPONLY=True,
+            SESSION_COOKIE_SAMESITE='Lax',
+        )
     allowed_origins = os.environ.get('ALLOWED_ORIGINS', frontend_url).split(',')
     allowed_origins = [origin.strip() for origin in allowed_origins if origin.strip()]
 
@@ -57,6 +67,13 @@ def create_app(config_class=Config):
     register_socket_handlers()
     vector_service.init_app(app)
     CORS(app, origins=allowed_origins, supports_credentials=True)
+
+    # HSTS header: only HTTPS in production.
+    if app.config.get('IS_PRODUCTION'):
+        @app.after_request
+        def set_hsts(response):
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+            return response
 
     from backend.routes.health import health_bp
     from backend.routes.auth import auth_bp

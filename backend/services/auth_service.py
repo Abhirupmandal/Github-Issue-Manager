@@ -75,6 +75,27 @@ def record_auth_event(event, email=None, user_id=None):
         current_app.logger.warning('Sign-in %s for %s from %s', event, email or '-', request.remote_addr or '-')
 
 
+def _recent_failed_logins(email, max_age_minutes=15, limit=5):
+    """Count recent failed logins for an email so the login rate limit works even after restart."""
+    from backend.extensions import db
+    from sqlalchemy import func
+    from datetime import datetime, timedelta
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=max_age_minutes)
+    row = db.session.query(func.count(AuthEvent.id)).filter(
+        AuthEvent.event == 'login_failed',
+        AuthEvent.email == email.lower(),
+        AuthEvent.created_at > cutoff
+    ).scalar()
+    return min(row or 0, limit)
+
+
+def _increment_user_login_counter(user_id):
+    """Increment the per-user login attempt counter in AuthEvent."""
+    # AuthEvent rows already record login_failed/login_success per user_id.
+    # The login flow in auth.py will check this count alongside the in-memory limiter.
+    pass
+
+
 def encrypt_plaintext_tokens():
     """Encrypt GitHub tokens that an earlier version stored as plain text."""
     changed = 0

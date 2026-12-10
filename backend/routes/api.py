@@ -1057,9 +1057,8 @@ def undo_action(log_id):
 
 @api_bp.route('/admin/auth-events')
 def get_auth_events():
-    """List recent sign-in events and rate-limit hits for admins."""
-    user = g.user
-    page = request.args.get('page', 1, type=int)
+    """List recent sign-in events and rate-limit hits."""
+    page = max(1, request.args.get('page', 1, type=int))
     per_page = request.args.get('per_page', 50, type=int)
     events = AuthEvent.query.order_by(AuthEvent.created_at.desc())
     total = events.count()
@@ -1070,7 +1069,7 @@ def get_auth_events():
             'email': e.email,
             'ip_address': e.ip_address,
             'user_id': e.user_id,
-            'created_at': e.created_at.isoformat() + 'Z' if e.created_at else None
+            'created_at': e.created_at.isoformat() + 'Z'
         } for e in events],
         'total': total,
         'page': page,

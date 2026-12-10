@@ -5,7 +5,7 @@ import secrets
 from urllib.parse import urlencode
 from backend.extensions import db
 from backend.models import User
-from backend.services.rate_limit import login_email_limiter, login_ip_limiter
+from backend.services.rate_limit import login_ip_limiter, login_email_limiter, login_user_limiter
 from backend.services.auth_service import (
     CSRF_COOKIE_NAME,
     SESSION_COOKIE_NAME,
@@ -197,7 +197,7 @@ def login():
         return jsonify({'error': 'Email and password required'}), 400
         
     email_key = str(email).strip().lower()
-    if not login_ip_limiter.allow(request.remote_addr) or not login_email_limiter.allow(email_key):
+    if not login_ip_limiter.allow(request.remote_addr) or not login_email_limiter.allow(email_key) or not login_user_limiter.allow(email_key):
         record_auth_event('login_limited', email=email_key)
         return jsonify({'error': 'Too many sign-in attempts. Try again later.'}), 429
 
