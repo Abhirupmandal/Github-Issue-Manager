@@ -23,10 +23,10 @@ This guide outlines the steps to deploy the application to production.
    - `FLASK_DEBUG`: (Optional) Set to `1`/`true` to enable debug mode. Defaults to off.
    - `FLASK_HOST`: (Optional) Bind host. Defaults to `127.0.0.1`.
    - `FLASK_PORT`: (Optional) Bind port. Defaults to `5000`.
-   - `TRUST_PROXY`: Set to `1` when the platform puts a reverse proxy in front of the app, as Render does. The login limit then counts the real client address, not the shared proxy address.
+   - `TRUST_PROXY`: **Set to `1` on Render.** Render puts its own proxy in front of the service. Without this value, every request looks like it comes from the proxy address, so ten failed logins block all users for 15 minutes. Set it only when one proxy sits in front of the backend; leave it unset when clients reach the backend directly, or a client can fake its address.
    - `FLASK_ENV`: Set to `production` on a deployed server. This marks the `ia_token` cookie Secure, so browsers send it only over HTTPS. If it is unset or not `production`, the cookie is **not** Secure and can travel over HTTP. Use a non-production value only for local development.
 
-Notes: with `FLASK_ENV=production`, the backend refuses to start if `SECRET_KEY` or `TOKEN_ENCRYPTION_KEY` is missing, so GitHub sign-in cannot fail later with a 500. CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set. A production deploy without `FLASK_ENV=production` will issue non-Secure cookies.
+Notes: with `FLASK_ENV=production`, the backend refuses to start if `SECRET_KEY` or `TOKEN_ENCRYPTION_KEY` is missing, so GitHub sign-in cannot fail later with a 500. CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set. A production deploy without `FLASK_ENV=production` will issue non-Secure cookies. Render always sits behind its own proxy, so set `TRUST_PROXY=1` there, or the login rate limit counts every user under one address.
 
 ## 2. Frontend (Vercel)
 
@@ -53,6 +53,7 @@ python backend/app.py
 ```
 
 ## 4. Post-Deployment Checklist
+- [ ] Check that `TRUST_PROXY=1` is set on Render.
 - [ ] Verify GitHub OAuth flow works with the production domain.
 - [ ] Ensure `GEMINI_API_KEY` is active and not restricted.
 - [ ] Test real issue analysis on a production repository.
