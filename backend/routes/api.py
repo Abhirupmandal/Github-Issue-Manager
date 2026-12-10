@@ -7,7 +7,7 @@ from google import genai
 import re
 from datetime import datetime, timedelta, timezone
 from backend.extensions import db
-from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage, SecurityCase
+from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage, SecurityCase, AuthEvent
 from backend.services.vector_service import vector_service
 from backend.services.pr_service import pr_service
 from backend.realtime import emit_to_user
@@ -1055,7 +1055,29 @@ def undo_action(log_id):
     db.session.commit()
     return jsonify({'status': 'success', 'message': 'Action undone'})
 
-@api_bp.route('/heatmap')
+@api_bp.route('/admin/auth-events')
+def get_auth_events():
+    """List recent sign-in events and rate-limit hits for admins."""
+    user = g.user
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 50, type=int)
+    events = AuthEvent.query.order_by(AuthEvent.created_at.desc())
+    total = events.count()
+    events = events.limit(per_page).offset((page - 1) * per_page).all()
+    return jsonify({
+        'events': [{
+            'event': e.event,
+            'email': e.email,
+            'ip_address': e.ip_address,
+            'user_id': e.user_id,
+            'created_at': e.created_at.isoformat() + 'Z' if e.created_at else None
+        } for e in events],
+        'total': total,
+        'page': page,
+        'per_page': per_page
+    })
+
+
 def get_heatmap_data():
     user = g.user
     
