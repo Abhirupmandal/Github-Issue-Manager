@@ -2,6 +2,7 @@ import os
 
 from flask import Flask
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from backend.extensions import db, socketio
 from backend.config import Config
@@ -32,6 +33,9 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
     check_production_config(app)
+    if app.config.get('TRUST_PROXY'):
+        # One trusted proxy adds X-Forwarded-For, so request.remote_addr is the client.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 
     frontend_url = (app.config.get('FRONTEND_URL') or 'http://localhost:5173').rstrip('/')
     app.config.update(

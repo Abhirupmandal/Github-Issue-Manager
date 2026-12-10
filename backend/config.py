@@ -9,6 +9,8 @@ FLASK_ENV = os.environ.get('FLASK_ENV', '').lower()
 
 class Config:
     IS_PRODUCTION = FLASK_ENV == 'production'
+    # Set behind a reverse proxy so the login limit uses the real client address.
+    TRUST_PROXY = os.environ.get('TRUST_PROXY', '').lower() in {'1', 'true', 'yes', 'on'}
     SECRET_KEY = os.environ.get('SECRET_KEY') or secrets.token_urlsafe(32)
     # True only when SECRET_KEY came from the environment, not the random fallback.
     SECRET_KEY_FROM_ENV = bool(os.environ.get('SECRET_KEY'))

@@ -77,6 +77,7 @@ Copy `.env.example` to `.env` and fill in the values. Key backend variables:
 - `FLASK_DEBUG`: Set to `1`/`true` to enable debug mode. Defaults to off.
 - `FLASK_HOST`: Bind host. Defaults to `127.0.0.1`.
 - `FLASK_PORT`: Bind port. Defaults to `5000`.
+- `TRUST_PROXY`: Set to `1`/`true` when one reverse proxy sits in front of the backend. The login limit then uses the client address from `X-Forwarded-For` instead of the proxy address. Leave it off when clients reach the backend directly, or a client can fake its address.
 - `FLASK_ENV`: Set to `production` to enable secure (HTTPS-only) cookies. If it is unset or not `production`, the `ia_token` cookie is **not** Secure and can travel over HTTP. Use a non-production value only for local development, and always set `FLASK_ENV=production` on a deployed server.
 
 ### 2. Run the Application
