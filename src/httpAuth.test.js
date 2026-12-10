@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import axios from 'axios'
-import { installAxiosAuth, withCredentials } from './httpAuth.js'
+import { installAxiosAuth, isAuthPage, withCredentials } from './httpAuth.js'
 
 const setLocation = (pathname = '/dashboard', search = '') => {
   Object.defineProperty(window, 'location', {
@@ -9,19 +9,87 @@ const setLocation = (pathname = '/dashboard', search = '') => {
   })
 }
 
-describe('fetch credentials and 401 redirect', () => {
-  beforeEach(() => setLocation('/issues', '?state=open'))
+const setCookie = (cookie) => {
+  Object.defineProperty(document, 'cookie', {
+    value: cookie,
+    writable: true,
+    configurable: true,
+  })
+}
+
+const failingAxios = (url) => axios.create({
+  adapter: () => Promise.reject({
+    config: { url },
+    response: { status: 401 },
+  }),
+})
+
+const echoAxios = () => axios.create({
+  adapter: (config) => Promise.resolve({
+    data: config.headers.get('X-CSRF-Token') || null,
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+  }),
+})
+
+describe('cookie requests', () => {
+  beforeEach(() => {
+    setLocation('/issues', '?state=open')
+    setCookie('csrf_token=token123')
+  })
 
   it('sends credentials on every fetch', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ status: 200 })
 
     await withCredentials(fetchMock)('/api/issues')
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/issues', { credentials: 'include' })
-    expect(window.location.href).toBe('/issues?state=open')
+    const init = fetchMock.mock.calls[0][1]
+    expect(init.credentials).toBe('include')
+    expect(init.headers.get('X-CSRF-Token')).toBeNull()
   })
 
-  it('redirects to login and preserves the target on 401', async () => {
+  it('sends the CSRF header on a fetch write', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ status: 200 })
+
+    await withCredentials(fetchMock)('/api/settings/update', { method: 'POST' })
+
+    const init = fetchMock.mock.calls[0][1]
+    expect(init.headers.get('X-CSRF-Token')).toBe('token123')
+  })
+
+  it('enables credentials on axios', () => {
+    const instance = axios.create()
+
+    installAxiosAuth(instance)
+
+    expect(instance.defaults.withCredentials).toBe(true)
+  })
+
+  it('sends the CSRF header on an axios write', async () => {
+    const instance = echoAxios()
+    installAxiosAuth(instance)
+
+    const response = await instance.post('/api/settings/update', {})
+
+    expect(response.data).toBe('token123')
+  })
+
+  it('does not send the CSRF header on an axios read', async () => {
+    const instance = echoAxios()
+    installAxiosAuth(instance)
+
+    const response = await instance.get('/api/issues')
+
+    expect(response.data).toBeNull()
+  })
+})
+
+describe('expired session redirect', () => {
+  beforeEach(() => setLocation('/issues', '?state=open'))
+
+  it('redirects on a 401 fetch and keeps the target', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ status: 401 })
 
     await withCredentials(fetchMock)('/api/issues')
@@ -29,44 +97,30 @@ describe('fetch credentials and 401 redirect', () => {
     expect(window.location.href).toBe('/login?redirect=%2Fissues%3Fstate%3Dopen')
   })
 
-  it('does not redirect for a 401 from an auth endpoint', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ status: 401 })
-
-    await withCredentials(fetchMock)('/auth/me')
-
-    expect(window.location.href).toBe('/issues?state=open')
-  })
-})
-
-describe('axios credentials and 401 redirect', () => {
-  beforeEach(() => setLocation('/settings'))
-
-  it('enables credentials and redirects on 401', async () => {
-    const instance = axios.create({
-      adapter: () => Promise.reject({
-        config: { url: '/api/settings' },
-        response: { status: 401 },
-      }),
-    })
+  it('redirects on a 401 axios response', async () => {
+    const instance = failingAxios('/api/settings')
     installAxiosAuth(instance)
 
     await expect(instance.get('/api/settings')).rejects.toBeTruthy()
 
-    expect(instance.defaults.withCredentials).toBe(true)
-    expect(window.location.href).toBe('/login?redirect=%2Fsettings')
+    expect(window.location.href).toBe('/login?redirect=%2Fissues%3Fstate%3Dopen')
+  })
+})
+
+describe('login pages', () => {
+  it('recognises login and signup pages', () => {
+    expect(isAuthPage('/login')).toBe(true)
+    expect(isAuthPage('/login/')).toBe(true)
+    expect(isAuthPage('/signup')).toBe(true)
+    expect(isAuthPage('/dashboard')).toBe(false)
   })
 
-  it('does not redirect for a 401 from an auth endpoint', async () => {
-    const instance = axios.create({
-      adapter: () => Promise.reject({
-        config: { url: '/auth/me' },
-        response: { status: 401 },
-      }),
-    })
-    installAxiosAuth(instance)
+  it('keeps a failed sign-in on the login page', async () => {
+    setLocation('/login', '')
+    const fetchMock = vi.fn().mockResolvedValue({ status: 401 })
 
-    await expect(instance.get('/auth/me')).rejects.toBeTruthy()
+    await withCredentials(fetchMock)('/auth/login')
 
-    expect(window.location.href).toBe('/settings')
+    expect(window.location.href).toBe('/login')
   })
 })

@@ -20,9 +20,7 @@ export default function IssuesList() {
 
   const fetchIssues = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE}/api/issues?state=${filter === 'all' ? 'all' : filter}`, {
-        credentials: 'include'
-      })
+      const response = await fetch(`${API_BASE}/api/issues?state=${filter === 'all' ? 'all' : filter}`)
       const data = await response.json()
       if (Array.isArray(data)) {
         setIssues(data)

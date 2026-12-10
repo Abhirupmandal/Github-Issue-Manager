@@ -28,9 +28,9 @@ export default function Profile() {
 
   useEffect(() => {
     Promise.all([
-      axios.get(`${API}/auth/me`, { withCredentials: true }).catch(() => null),
-      axios.get(`${API}/api/stats`, { withCredentials: true }).catch(() => null),
-      axios.get(`${API}/api/repos`, { withCredentials: true }).catch(() => null),
+      axios.get(`${API}/auth/me`).catch(() => null),
+      axios.get(`${API}/api/stats`).catch(() => null),
+      axios.get(`${API}/api/repos`).catch(() => null),
     ])
       .then(([meRes, statsRes, reposRes]) => {
         if (meRes?.data) {
@@ -66,7 +66,7 @@ export default function Profile() {
   }, [navigate])
 
   const handleLogout = () => {
-    fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
+    fetch(`${API}/auth/logout`, { method: 'POST', keepalive: true }).catch(() => {})
     localStorage.removeItem('gh_username')
     localStorage.removeItem('gh_avatar')
     localStorage.removeItem('gh_is_local')

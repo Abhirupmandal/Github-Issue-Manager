@@ -5,9 +5,9 @@ import App from './App.jsx'
 import axios from 'axios'
 import { installAxiosAuth, withCredentials } from './httpAuth.js'
 
-// Send cookies on every request so HttpOnly session tokens work.
+// Send the session cookie on every request. Bind fetch so it keeps its window context.
 installAxiosAuth(axios)
-window.fetch = withCredentials(window.fetch)
+window.fetch = withCredentials(window.fetch.bind(window))
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -8,7 +8,10 @@ from backend.app import create_app
 from backend.config import Config
 from backend.extensions import db
 from backend.models import ChatMessage, User
-from backend.services.auth_service import issue_app_session
+from backend.services.auth_service import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME, issue_app_session
+
+CSRF_TOKEN = 'test-csrf-token'
+CSRF_HEADER = {'X-CSRF-Token': CSRF_TOKEN}
 from backend.services.vector_service import vector_service
 
 
@@ -42,7 +45,8 @@ def local_user(app, client):
         db.session.commit()
         token = issue_app_session(user)
 
-    client.set_cookie('ia_token', token)
+    client.set_cookie(SESSION_COOKIE_NAME, token)
+    client.set_cookie(CSRF_COOKIE_NAME, CSRF_TOKEN)
     return user
 
 
@@ -70,7 +74,7 @@ def test_analyze_issue_uses_genai_and_parses_json(app, client, local_user):
 
     with patch('backend.routes.api.genai.Client', return_value=_mock_client(ai_text)) as client_cls, \
             patch('backend.routes.api.vector_service.index_issue'):
-        response = client.post('/api/analyze-issue', json=payload)
+        response = client.post('/api/analyze-issue', json=payload, headers=CSRF_HEADER)
 
     assert response.status_code == 200
     assert response.json['label'] == 'bug'
@@ -91,7 +95,7 @@ def test_analyze_issue_rejects_malformed_json(app, client, local_user):
     }
 
     with patch('backend.routes.api.genai.Client', return_value=_mock_client('not json')):
-        response = client.post('/api/analyze-issue', json=payload)
+        response = client.post('/api/analyze-issue', json=payload, headers=CSRF_HEADER)
 
     assert response.status_code == 500
     assert response.json['error'] == 'AI returned malformed JSON'
@@ -105,7 +109,7 @@ def test_chat_command_uses_genai_and_saves_reply(app, client, local_user):
     })
 
     with patch('backend.routes.api.genai.Client', return_value=_mock_client(ai_text)) as client_cls:
-        response = client.post('/api/chat-command', json={'command': 'What is open?'})
+        response = client.post('/api/chat-command', json={'command': 'What is open?'}, headers=CSRF_HEADER)
 
     assert response.status_code == 200
     assert response.json['response'] == 'No action needed.'
@@ -128,7 +132,7 @@ def test_chat_command_handles_markdown_fence(app, client, local_user):
     }) + '\n```'
 
     with patch('backend.routes.api.genai.Client', return_value=_mock_client(ai_text)):
-        response = client.post('/api/chat-command', json={'command': 'hello'})
+        response = client.post('/api/chat-command', json={'command': 'hello'}, headers=CSRF_HEADER)
 
     assert response.status_code == 200
     assert response.json['response'] == 'Fenced reply.'

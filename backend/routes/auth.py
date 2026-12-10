@@ -5,7 +5,15 @@ import secrets
 from urllib.parse import urlencode
 from backend.extensions import db
 from backend.models import User
-from backend.services.auth_service import SESSION_LIFETIME_DAYS, get_user_for_app_token, issue_app_session, revoke_app_session
+from backend.services.auth_service import (
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    SESSION_LIFETIME_DAYS,
+    get_current_user,
+    has_valid_csrf_token,
+    issue_app_session,
+    revoke_app_session,
+)
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -15,16 +23,46 @@ GITHUB_USER_URL = "https://api.github.com/user"
 SESSION_MAX_AGE = SESSION_LIFETIME_DAYS * 24 * 60 * 60
 
 
+def _cookie_options():
+    return {
+        'path': '/',
+        'samesite': current_app.config['SESSION_COOKIE_SAMESITE'],
+        'secure': current_app.config['SESSION_COOKIE_SECURE'],
+    }
+
+
 def _set_session_cookie(response, token):
     response.set_cookie(
-        'ia_token',
+        SESSION_COOKIE_NAME,
         token,
         httponly=True,
-        samesite='Lax',
-        secure=current_app.config.get('SESSION_COOKIE_SECURE', False),
         max_age=SESSION_MAX_AGE,
+        **_cookie_options(),
+    )
+    return _set_csrf_cookie(response)
+
+
+def _set_csrf_cookie(response):
+    # Not HttpOnly: the frontend reads it and echoes it in the X-CSRF-Token header.
+    response.set_cookie(
+        CSRF_COOKIE_NAME,
+        secrets.token_urlsafe(32),
+        max_age=SESSION_MAX_AGE,
+        **_cookie_options(),
     )
     return response
+
+
+def _clear_session_cookie(response):
+    for name in (SESSION_COOKIE_NAME, CSRF_COOKIE_NAME):
+        response.delete_cookie(name, **_cookie_options())
+    return response
+
+
+@auth_bp.before_request
+def block_unsafe_cookie_requests():
+    if not has_valid_csrf_token():
+        return jsonify({'error': 'CSRF token missing or invalid'}), 403
 
 @auth_bp.route('/github')
 def github_login():
@@ -98,25 +136,26 @@ def github_callback():
 
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
-    token = request.cookies.get('ia_token')
-    revoke_app_session(token)
-    response = jsonify({'message': 'Logged out successfully'})
-    response.delete_cookie('ia_token')
-    return response
+    revoke_app_session(request.cookies.get(SESSION_COOKIE_NAME))
+    return _clear_session_cookie(jsonify({'message': 'Logged out successfully'}))
 
 @auth_bp.route('/me')
 def get_me():
-    user = get_user_for_app_token(request.cookies.get('ia_token'))
+    user = get_current_user()
     if not user:
         return jsonify({'error': 'Unauthorized'}), 401
-        
-    return jsonify({
+
+    response = jsonify({
         'username': user.username,
         'name': user.name,
         'avatar_url': user.avatar_url,
         'email': user.email,
         'is_trial': user.is_trial,
     })
+    # Give sessions created before CSRF protection a token, so writes keep working.
+    if CSRF_COOKIE_NAME not in request.cookies:
+        _set_csrf_cookie(response)
+    return response
 
 @auth_bp.route('/register', methods=['POST'])
 def register():

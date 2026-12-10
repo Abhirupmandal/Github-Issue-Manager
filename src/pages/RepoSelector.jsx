@@ -49,9 +49,7 @@ export default function RepoSelector() {
 
   const fetchRepos = async () => {
     try {
-      const response = await fetch(`${API_BASE}/api/repos`, {
-        credentials: 'include'
-      })
+      const response = await fetch(`${API_BASE}/api/repos`)
       const data = await response.json()
       if (Array.isArray(data)) {
         const formatted = data.map(r => ({
@@ -92,7 +90,6 @@ export default function RepoSelector() {
       await fetch(`${API_BASE}/api/repos/select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ repo_ids: selected })
       })
     } catch (e) {

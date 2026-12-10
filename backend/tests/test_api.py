@@ -3,7 +3,10 @@ from backend.app import create_app
 from backend.config import Config
 from backend.extensions import db
 from backend.models import User
-from backend.services.auth_service import issue_app_session
+from backend.services.auth_service import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME, issue_app_session
+
+CSRF_TOKEN = 'test-csrf-token'
+CSRF_HEADER = {'X-CSRF-Token': CSRF_TOKEN}
 
 
 class TestConfig(Config):
@@ -45,7 +48,8 @@ def test_settings_initialization(app, client):
         db.session.commit()
         token = issue_app_session(user)
 
-    client.set_cookie('ia_token', token)
+    client.set_cookie(SESSION_COOKIE_NAME, token)
+    client.set_cookie(CSRF_COOKIE_NAME, CSRF_TOKEN)
     response = client.get('/api/settings')
     assert response.status_code == 200
     assert response.json['auto_mode'] == False
@@ -58,8 +62,9 @@ def test_toggle_auto_mode(app, client):
         db.session.commit()
         token = issue_app_session(user)
 
-    client.set_cookie('ia_token', token)
-    response = client.post('/api/settings/update', json={'auto_mode': True})
+    client.set_cookie(SESSION_COOKIE_NAME, token)
+    client.set_cookie(CSRF_COOKIE_NAME, CSRF_TOKEN)
+    response = client.post('/api/settings/update', json={'auto_mode': True}, headers=CSRF_HEADER)
     assert response.status_code == 200
     assert response.json['auto_mode'] == True
 
@@ -78,7 +83,7 @@ def test_register_and_login(client):
     response = client.post('/auth/login', json={
         'email': 'smoke@example.com',
         'password': 'password123'
-    })
+    }, headers={'X-CSRF-Token': client.get_cookie(CSRF_COOKIE_NAME).value})
     assert response.status_code == 200
     assert 'username' in response.json
     assert 'token' not in response.json
@@ -92,7 +97,8 @@ def test_auth_me_uses_cookie(app, client):
         db.session.commit()
         token = issue_app_session(user)
 
-    client.set_cookie('ia_token', token)
+    client.set_cookie(SESSION_COOKIE_NAME, token)
+    client.set_cookie(CSRF_COOKIE_NAME, CSRF_TOKEN)
     response = client.get('/auth/me')
     assert response.status_code == 200
     assert response.json['username'] == 'cookieuser'
@@ -105,7 +111,10 @@ def test_logout_clears_cookie(app, client):
         db.session.commit()
         token = issue_app_session(user)
 
-    client.set_cookie('ia_token', token)
-    response = client.post('/auth/logout')
+    client.set_cookie(SESSION_COOKIE_NAME, token)
+    client.set_cookie(CSRF_COOKIE_NAME, CSRF_TOKEN)
+    response = client.post('/auth/logout', headers=CSRF_HEADER)
     assert response.status_code == 200
-    assert 'ia_token=;' in response.headers['Set-Cookie']
+    cleared = '; '.join(response.headers.getlist('Set-Cookie'))
+    assert f'{SESSION_COOKIE_NAME}=;' in cleared
+    assert f'{CSRF_COOKIE_NAME}=;' in cleared

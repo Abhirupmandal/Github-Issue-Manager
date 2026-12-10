@@ -1,5 +1,4 @@
-from flask import Blueprint, jsonify, request, current_app
-from flask_cors import CORS
+from flask import Blueprint, g, jsonify, request, current_app
 import requests
 import json
 from google import genai
@@ -9,18 +8,30 @@ from backend.extensions import db, socketio
 from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage, SecurityCase
 from backend.services.vector_service import vector_service
 from backend.services.pr_service import pr_service
-from backend.services.auth_service import get_user_for_app_token
+from backend.services.auth_service import get_current_user, has_valid_csrf_token
 
 api_bp = Blueprint('api', __name__)
 
-def get_user_from_token():
-    return get_user_for_app_token(request.cookies.get('ia_token'))
+
+@api_bp.before_request
+def block_unsafe_cookie_requests():
+    if not has_valid_csrf_token():
+        return jsonify({'error': 'CSRF token missing or invalid'}), 403
+
+
+@api_bp.before_request
+def require_login():
+    if request.method == 'OPTIONS':
+        return None
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+    g.user = user
+
 
 @api_bp.route('/repos')
 def get_repos():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     if user.access_token.startswith('local_'):
 
@@ -40,9 +51,7 @@ def get_repos():
 
 @api_bp.route('/security/alerts')
 def get_security_alerts():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
 
     source = request.args.get('source', 'dependabot')
     source_paths = {
@@ -202,9 +211,7 @@ def serialize_security_case(case):
 
 @api_bp.route('/security/cases', methods=['GET', 'POST'])
 def security_cases():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
 
     if request.method == 'GET':
         cases = SecurityCase.query.filter_by(user_id=user.id).order_by(SecurityCase.updated_at.desc()).limit(100).all()
@@ -310,9 +317,7 @@ def security_cases():
 
 @api_bp.route('/security/cases/<int:case_id>', methods=['PATCH'])
 def update_security_case(case_id):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
 
     case = SecurityCase.query.filter_by(id=case_id, user_id=user.id).first()
     if not case:
@@ -341,9 +346,7 @@ def update_security_case(case_id):
 
 @api_bp.route('/security/cases/<int:case_id>/related-work', methods=['GET', 'PUT', 'DELETE'])
 def related_security_work(case_id):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
     case = SecurityCase.query.filter_by(id=case_id, user_id=user.id).first()
     if not case:
         return jsonify({'error': 'Security case not found.'}), 404
@@ -428,9 +431,7 @@ def related_security_work(case_id):
 
 @api_bp.route('/repos/select', methods=['POST'])
 def select_repos():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     data = request.json
     repo_ids = data.get('repo_ids', [])
@@ -476,9 +477,7 @@ def select_repos():
 
 @api_bp.route('/issues')
 def get_issues():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     state = request.args.get('state', 'all')
     sort = request.args.get('sort', 'updated')
@@ -510,9 +509,7 @@ def get_issues():
 
 @api_bp.route('/issues/<owner>/<repo>/<int:number>')
 def get_issue_detail(owner, repo, number):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}"
     response = requests.get(
@@ -527,9 +524,7 @@ def get_issue_detail(owner, repo, number):
 
 @api_bp.route('/analyze-issue', methods=['POST'])
 def analyze_issue():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     data = request.json or {}
     issue_number = data.get('number')
@@ -629,9 +624,7 @@ def analyze_issue():
 
 @api_bp.route('/triage/<owner>/<repo>/<int:number>/apply-label', methods=['POST'])
 def apply_triage_label(owner, repo, number):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
 
     data = request.json or {}
     label = str(data.get('label', '')).strip()
@@ -663,9 +656,7 @@ def apply_triage_label(owner, repo, number):
 
 @api_bp.route('/issues/<owner>/<repo>/<int:number>/label', methods=['POST'])
 def add_label(owner, repo, number):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     labels = request.json.get('labels', [])
     github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/labels"
@@ -679,9 +670,7 @@ def add_label(owner, repo, number):
 
 @api_bp.route('/issues/<owner>/<repo>/<int:number>/assign', methods=['POST'])
 def assign_user(owner, repo, number):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     assignees = request.json.get('assignees', [])
     github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/assignees"
@@ -695,9 +684,7 @@ def assign_user(owner, repo, number):
 
 @api_bp.route('/issues/<owner>/<repo>/<int:number>/comment', methods=['POST'])
 def add_comment(owner, repo, number):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     body = request.json.get('body')
     github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/comments"
@@ -711,9 +698,7 @@ def add_comment(owner, repo, number):
 
 @api_bp.route('/issues/<owner>/<repo>/<int:number>/close', methods=['POST'])
 def close_issue(owner, repo, number):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}"
     response = requests.patch(
@@ -725,9 +710,7 @@ def close_issue(owner, repo, number):
     return jsonify(response.json()), response.status_code
 @api_bp.route('/issues/duplicates', methods=['POST'])
 def find_duplicates():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     data = request.json or {}
     title = data.get('title')
@@ -756,9 +739,7 @@ def find_duplicates():
 
 @api_bp.route('/settings')
 def get_settings():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     settings = Settings.query.filter_by(user_id=user.id).first()
     if not settings:
@@ -775,9 +756,7 @@ def get_settings():
 
 @api_bp.route('/settings/update', methods=['POST'])
 def update_settings():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     data = request.json
     settings = Settings.query.filter_by(user_id=user.id).first()
@@ -813,9 +792,7 @@ def update_settings():
 
 @api_bp.route('/chat/history')
 def get_chat_history():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     messages = ChatMessage.query.filter_by(user_id=user.id).order_by(ChatMessage.timestamp.asc()).all()
     return jsonify([{
@@ -826,9 +803,7 @@ def get_chat_history():
 
 @api_bp.route('/chat/sessions')
 def get_chat_sessions():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
     
     from sqlalchemy import func
     results = db.session.query(
@@ -846,9 +821,7 @@ def get_chat_sessions():
 
 @api_bp.route('/chat-command', methods=['POST'])
 def chat_command():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     command = request.json.get('command')
     if not command:
@@ -982,7 +955,6 @@ def chat_command():
                     db.session.add(log)
                     results.append({'action': action_type, 'issue': issue_num, 'status': 'success'})
                     
-                    from backend.extensions import socketio
                     socketio.emit('activity_update', {
                         'user_id': user.id,
                         'action': action_type,
@@ -1012,9 +984,7 @@ def chat_command():
 
 @api_bp.route('/activity')
 def get_activity():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     local_logs = ActivityLog.query.filter_by(user_id=user.id).order_by(ActivityLog.timestamp.desc()).all()
     formatted_local = [{
@@ -1052,9 +1022,7 @@ def get_activity():
 
 @api_bp.route('/activity/<int:log_id>/undo', methods=['POST'])
 def undo_action(log_id):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     log = ActivityLog.query.filter_by(id=log_id, user_id=user.id).first()
     if not log:
@@ -1078,9 +1046,7 @@ def undo_action(log_id):
 
 @api_bp.route('/heatmap')
 def get_heatmap_data():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
     
     year_param = request.args.get('year')
     heatmap = {}
@@ -1159,9 +1125,7 @@ def get_heatmap_data():
 
 @api_bp.route('/stats')
 def get_stats():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     high = 0
     med = 0
@@ -1241,9 +1205,7 @@ def get_stats():
 
 @api_bp.route('/orgs')
 def get_orgs():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
     
     if user.access_token.startswith('local_'):
         return jsonify([])
@@ -1256,9 +1218,7 @@ def get_orgs():
 
 @api_bp.route('/sync/prs', methods=['POST'])
 def sync_prs():
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
     
     monitored_repos = Repository.query.filter_by(user_id=user.id, is_monitored=True).all()
     count = 0
@@ -1273,9 +1233,7 @@ def sync_prs():
 
 @api_bp.route('/orgs/<org>/stats')
 def get_org_stats(org):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
     
     if user.access_token.startswith('local_'):
         return jsonify({})
@@ -1332,9 +1290,7 @@ def get_org_stats(org):
     })
 @api_bp.route('/repos/<path:repo_name>/prs')
 def get_repo_prs(repo_name):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     if user.access_token.startswith('local_'):
         return jsonify([])
@@ -1350,9 +1306,7 @@ def get_repo_prs(repo_name):
 
 @api_bp.route('/repos/<path:repo_name>/prs/<int:pr_number>/predict')
 def predict_pr(repo_name, pr_number):
-    user = get_user_from_token()
-    if not user:
-        return jsonify({'error': 'Unauthorized'}), 401
+    user = g.user
         
     prediction = pr_service.predict_pr_impact(user, repo_name, pr_number)
     return jsonify(prediction)

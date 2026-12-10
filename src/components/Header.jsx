@@ -24,7 +24,7 @@ export default function Header({ title, subtitle, actions }) {
   })
 
   useEffect(() => {
-    axios.get(`${API}/auth/me`, { withCredentials: true })
+    axios.get(`${API}/auth/me`)
       .then(res => {
         const u = res.data
         setUser({
@@ -37,7 +37,7 @@ export default function Header({ title, subtitle, actions }) {
         localStorage.setItem('gh_is_local', u.is_trial ? 'true' : 'false')
       }).catch(() => {})
 
-    axios.get(`${API}/api/activity`, { withCredentials: true })
+    axios.get(`${API}/api/activity`)
       .then(res => setNotifications(res.data.slice(0, 5)))
       .catch(() => {})
   }, [])
@@ -63,7 +63,7 @@ export default function Header({ title, subtitle, actions }) {
   }
 
   const handleLogout = () => {
-    fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
+    fetch(`${API}/auth/logout`, { method: 'POST', keepalive: true }).catch(() => {})
     
     localStorage.removeItem('gh_username')
     localStorage.removeItem('gh_avatar')

@@ -2,54 +2,70 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
 
+from flask import request
+
 from backend.extensions import db
 from backend.models import AppSession, User
 
 SESSION_LIFETIME_DAYS = 30
+SESSION_COOKIE_NAME = 'ia_token'
+CSRF_COOKIE_NAME = 'csrf_token'
+CSRF_HEADER_NAME = 'X-CSRF-Token'
+UNSAFE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
 
 
 def _token_hash(token):
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
-def _as_utc(value):
-    if value is None:
+def _session_for(token):
+    if not token:
         return None
+    return AppSession.query.filter_by(token_hash=_token_hash(token)).first()
+
+
+def _as_utc(value):
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
-def issue_app_session(user, lifetime_days=SESSION_LIFETIME_DAYS):
+def issue_app_session(user):
     token = secrets.token_urlsafe(32)
-    session = AppSession(
+    db.session.add(AppSession(
         token_hash=_token_hash(token),
         user_id=user.id,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=lifetime_days)
-    )
-    db.session.add(session)
+        expires_at=datetime.now(timezone.utc) + timedelta(days=SESSION_LIFETIME_DAYS)
+    ))
     db.session.commit()
     return token
 
 
 def get_user_for_app_token(token):
-    if not token:
+    session = _session_for(token)
+    if not session or session.revoked_at or _as_utc(session.expires_at) <= datetime.now(timezone.utc):
         return None
-    session = AppSession.query.filter_by(token_hash=_token_hash(token)).first()
-    now = datetime.now(timezone.utc)
-    if session and (_as_utc(session.revoked_at) or _as_utc(session.expires_at) <= now):
-        return None
-    if session:
-        return db.session.get(User, session.user_id)
-    return None
+    return db.session.get(User, session.user_id)
+
+
+def get_current_user():
+    """Return the user for the session cookie on the current request."""
+    return get_user_for_app_token(request.cookies.get(SESSION_COOKIE_NAME))
+
+
+def has_valid_csrf_token():
+    """Double-submit check for state-changing requests that carry a session cookie.
+
+    The CSRF cookie is readable by the frontend, which echoes it in
+    X-CSRF-Token. Another site can send the session cookie but cannot read it.
+    """
+    if request.method not in UNSAFE_METHODS or SESSION_COOKIE_NAME not in request.cookies:
+        return True
+    sent = request.headers.get(CSRF_HEADER_NAME, '')
+    expected = request.cookies.get(CSRF_COOKIE_NAME, '')
+    return bool(sent and expected) and secrets.compare_digest(sent, expected)
 
 
 def revoke_app_session(token):
-    if not token:
-        return False
-    session = AppSession.query.filter_by(token_hash=_token_hash(token)).first()
-    if not session:
-        return False
-    if session.revoked_at:
-        return False
-    session.revoked_at = datetime.now(timezone.utc)
-    db.session.commit()
-    return True
+    session = _session_for(token)
+    if session and not session.revoked_at:
+        session.revoked_at = datetime.now(timezone.utc)
+        db.session.commit()

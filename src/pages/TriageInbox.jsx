@@ -32,7 +32,7 @@ export default function TriageInbox() {
   const fetchIssues = useCallback(async () => {
     setLoading(true)
     try {
-      const response = await fetch(`${API_BASE}/api/issues?state=open&per_page=30`, { credentials: 'include' })
+      const response = await fetch(`${API_BASE}/api/issues?state=open&per_page=30`)
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not load GitHub issues')
       setIssues(Array.isArray(data) ? data.filter(issue => !issue.pull_request) : [])
@@ -68,7 +68,6 @@ export default function TriageInbox() {
       const response = await fetch(`${API_BASE}/api/analyze-issue`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ number: issue.number, repo_full_name: repoName(issue), title: issue.title, body: issue.body })
       })
       const data = await response.json()
@@ -91,7 +90,6 @@ export default function TriageInbox() {
       const response = await fetch(`${API_BASE}/api/triage/${repoName(issue)}/${issue.number}/apply-label`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ label: suggestion.label })
       })
       const data = await response.json()

@@ -25,9 +25,9 @@ export default function Dashboard() {
   const fetchDashboardData = useCallback(async () => {
     try {
       const [statsRes, settingsRes, activityRes] = await Promise.all([
-        fetch(`${API_BASE}/api/stats`, { credentials: 'include' }),
-        fetch(`${API_BASE}/api/settings`, { credentials: 'include' }),
-        fetch(`${API_BASE}/api/activity`, { credentials: 'include' })
+        fetch(`${API_BASE}/api/stats`),
+        fetch(`${API_BASE}/api/settings`),
+        fetch(`${API_BASE}/api/activity`)
       ])
       
       if (statsRes.status === 401 || settingsRes.status === 401 || activityRes.status === 401) {
@@ -55,8 +55,7 @@ export default function Dashboard() {
     
     
     fetch(`${API_BASE}/api/sync/prs`, { 
-      method: 'POST',
-      credentials: 'include'
+      method: 'POST'
     }).catch(e => console.error('PR sync background error:', e))
   }, [])
 
@@ -96,7 +95,6 @@ export default function Dashboard() {
       const response = await fetch(`${API_BASE}/api/settings/update`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ auto_mode: nextMode })
       })
       
