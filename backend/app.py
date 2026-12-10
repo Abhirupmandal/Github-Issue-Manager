@@ -36,6 +36,11 @@ def create_app(config_class=Config):
     if app.config.get('TRUST_PROXY'):
         # One trusted proxy adds X-Forwarded-For, so request.remote_addr is the client.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+    elif app.config.get('IS_PRODUCTION'):
+        app.logger.warning(
+            'TRUST_PROXY is off. Behind a reverse proxy, the login rate limit '
+            'counts every user under the proxy address. Set TRUST_PROXY=1.'
+        )
 
     frontend_url = (app.config.get('FRONTEND_URL') or 'http://localhost:5173').rstrip('/')
     app.config.update(
