@@ -1,0 +1,1949 @@
+openapi: 3.0.3
+info:
+  title: GitHub Issue Manager API
+  version: 1.0.0
+  description: |
+    Backend API for the GitHub Issue Manager.
+
+    ## Auth
+    Logins use cookies only. Call `POST /auth/login` or use the GitHub flow
+    (`GET /auth/github`, then `GET /auth/callback`). The session cookie
+    `ia_token` is HttpOnly. Send it with every request.
+
+    ## CSRF
+    Every `POST`, `PUT`, `PATCH`, and `DELETE` request that carries the
+    session cookie must also send the `X-CSRF-Token` header. Its value must
+    equal the `csrf_token` cookie. A missing or wrong token returns `403`.
+
+    ## Limits
+    Login is limited per IP and per email. AI endpoints are limited to
+    60 calls per user per hour and return `429` when the limit is reached.
+servers:
+  - url: http://localhost:5000
+    description: Local development
+tags:
+  - name: Health
+  - name: Auth
+  - name: Repositories
+  - name: Issues
+  - name: AI
+  - name: Settings
+  - name: Chat
+  - name: Activity
+  - name: Security
+  - name: Stats
+  - name: Organizations
+  - name: Pull requests
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Health check
+      responses:
+        "200":
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+              example:
+                status: healthy
+                service: GitHub Issues Manager API
+
+  /auth/github:
+    get:
+      tags: [Auth]
+      operationId: startGithubLogin
+      summary: Get the GitHub sign-in URL
+      description: Returns the GitHub OAuth URL and stores the state in the session.
+      responses:
+        "200":
+          description: Sign-in URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUrl"
+              example:
+                url: "https://github.com/login/oauth/authorize?client_id=abc123&redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fauth%2Fcallback&scope=user%3Aemail+repo+security_events&state=xyz"
+
+  /auth/callback:
+    get:
+      tags: [Auth]
+      operationId: finishGithubLogin
+      summary: GitHub OAuth callback
+      description: |
+        GitHub redirects here with `code` and `state`. On success the server
+        sets the `ia_token` and `csrf_token` cookies and redirects to
+        `FRONTEND_URL/repos#username=<name>`.
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: {type: string}
+          example: abc123
+        - name: state
+          in: query
+          required: true
+          schema: {type: string}
+          example: xyz
+      responses:
+        "302":
+          description: Redirect to the frontend. Cookies are set.
+          headers:
+            Location:
+              schema: {type: string}
+              example: "http://localhost:5173/repos#username=octocat"
+        "400":
+          description: Missing code, or the OAuth state does not match.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Invalid OAuth state. Start the GitHub sign-in flow again.
+        "401":
+          description: GitHub did not return a token, or the account check failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Failed to obtain access token
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Create a local account
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              email: person@example.com
+              password: s3cret-pass
+              username: person
+      responses:
+        "201":
+          description: Account created. Cookies are set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterResult"
+              example:
+                message: User registered successfully
+                username: person
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in with email and password
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: person@example.com
+              password: s3cret-pass
+      responses:
+        "200":
+          description: Signed in. Cookies are set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                username: person
+                name: Person One
+                avatar_url: "https://avatars.githubusercontent.com/u/1"
+                is_trial: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Wrong email or password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Invalid email or password
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Sign out
+      description: Revokes the session and clears both cookies.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Signed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: Logged out successfully
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Get the signed-in user
+      responses:
+        "200":
+          description: Current user. Also sets `csrf_token` for old sessions that lack it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                username: person
+                name: Person One
+                avatar_url: "https://avatars.githubusercontent.com/u/1"
+                email: person@example.com
+                is_trial: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/repos:
+    get:
+      tags: [Repositories]
+      operationId: listRepos
+      summary: List the user's GitHub repositories
+      description: Returns an empty list for local accounts with no GitHub link.
+      responses:
+        "200":
+          description: GitHub repository objects.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Repository"
+              example:
+                - id: 1296269
+                  name: Hello-World
+                  full_name: octocat/Hello-World
+                  private: false
+                  description: My first repository
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/repos/select:
+    post:
+      tags: [Repositories]
+      operationId: selectRepos
+      summary: Start monitoring repositories
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepoSelection"
+            example:
+              repo_ids: [1296269, 1300192]
+      responses:
+        "200":
+          description: Repositories added to the monitored list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                status: success
+                message: Now monitoring 2 repositories
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/issues:
+    get:
+      tags: [Issues]
+      operationId: listIssues
+      summary: List issues from monitored repositories
+      parameters:
+        - name: state
+          in: query
+          schema: {type: string, default: all}
+          example: open
+        - name: sort
+          in: query
+          schema: {type: string, default: updated}
+          example: updated
+        - name: direction
+          in: query
+          schema: {type: string, default: desc}
+          example: desc
+        - name: page
+          in: query
+          schema: {type: integer, default: 1}
+          example: 1
+        - name: per_page
+          in: query
+          schema: {type: integer, default: 30}
+          example: 30
+      responses:
+        "200":
+          description: GitHub issue objects.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Issue"
+              example:
+                - number: 1347
+                  title: Button does not submit the form
+                  state: open
+                  html_url: "https://github.com/octocat/Hello-World/issues/1347"
+                  labels:
+                    - name: bug
+                  user:
+                    login: octocat
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/issues/{owner}/{repo}/{number}:
+    get:
+      tags: [Issues]
+      operationId: getIssue
+      summary: Get one issue
+      parameters:
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/IssueNumber"
+      responses:
+        "200":
+          description: GitHub issue object.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Issue"
+              example:
+                number: 1347
+                title: Button does not submit the form
+                state: open
+                body: Steps to reproduce...
+                html_url: "https://github.com/octocat/Hello-World/issues/1347"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/issues/{owner}/{repo}/{number}/label:
+    post:
+      tags: [Issues]
+      operationId: addLabel
+      summary: Add labels to an issue
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/IssueNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LabelRequest"
+            example:
+              labels: [bug, triage]
+      responses:
+        "200":
+          description: Labels added.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Label"
+              example:
+                - name: bug
+                  color: d73a4a
+                - name: triage
+                  color: fbca04
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/issues/{owner}/{repo}/{number}/assign:
+    post:
+      tags: [Issues]
+      operationId: assignUsers
+      summary: Assign users to an issue
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/IssueNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignRequest"
+            example:
+              assignees: [octocat]
+      responses:
+        "200":
+          description: Updated issue object.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Issue"
+              example:
+                number: 1347
+                title: Button does not submit the form
+                state: open
+                assignees:
+                  - login: octocat
+
+  /api/issues/{owner}/{repo}/{number}/comment:
+    post:
+      tags: [Issues]
+      operationId: addComment
+      summary: Comment on an issue
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/IssueNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommentRequest"
+            example:
+              body: Thanks, I can reproduce this on main.
+      responses:
+        "201":
+          description: Comment created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+              example:
+                id: 1
+                body: Thanks, I can reproduce this on main.
+                html_url: "https://github.com/octocat/Hello-World/issues/1347#issuecomment-1"
+
+  /api/issues/{owner}/{repo}/{number}/close:
+    post:
+      tags: [Issues]
+      operationId: closeIssue
+      summary: Close an issue
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/IssueNumber"
+      responses:
+        "200":
+          description: Closed issue object.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Issue"
+              example:
+                number: 1347
+                title: Button does not submit the form
+                state: closed
+
+  /api/triage/{owner}/{repo}/{number}/apply-label:
+    post:
+      tags: [Issues, AI]
+      operationId: applyTriageLabel
+      summary: Apply the label from an AI suggestion
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/IssueNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriageLabelRequest"
+            example:
+              label: bug
+      responses:
+        "200":
+          description: Label applied and logged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriageResult"
+              example:
+                status: success
+                labels:
+                  - name: bug
+                    color: d73a4a
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/analyze-issue:
+    post:
+      tags: [AI]
+      operationId: analyzeIssue
+      summary: Analyze an issue with AI
+      description: "Cached results are returned with cached set to true. Limited to 60 calls per user per hour."
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalysisRequest"
+            example:
+              number: 1347
+              repo_full_name: octocat/Hello-World
+              title: Button does not submit the form
+              body: Steps to reproduce...
+      responses:
+        "200":
+          description: Analysis result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Analysis"
+              example:
+                summary: The submit button has no click handler.
+                rationale: The issue text names the button and the missing action.
+                label: bug
+                priority: high
+                suggested_action: Attach the handler in the form component.
+                confidence: 82
+                cached: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/issues/duplicates:
+    post:
+      tags: [AI]
+      operationId: findDuplicates
+      summary: Find issues similar to the given text
+      description: Uses stored embeddings. Returns up to 5 matches. Limited to 60 calls per user per hour.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DuplicateRequest"
+            example:
+              title: Submit button does nothing
+              body: Clicking submit has no effect.
+              repo_full_name: octocat/Hello-World
+              number: 1347
+      responses:
+        "200":
+          description: Similar issues, nearest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DuplicateMatch"
+              example:
+                - id: "octocat/Hello-World#1200"
+                  distance: 0.08
+                  document: "Submit button does nothing\n\nClicking submit has no effect."
+                  metadata:
+                    repo: octocat/Hello-World
+                    number: 1200
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/settings:
+    get:
+      tags: [Settings]
+      operationId: getSettings
+      summary: Get user settings
+      responses:
+        "200":
+          description: Current settings. Created with defaults if missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+              example:
+                auto_mode: false
+                agent_personality: generalist
+                rules: []
+                notifications: {}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/settings/update:
+    post:
+      tags: [Settings]
+      operationId: updateSettings
+      summary: Update user settings
+      description: Sends a `settings_updated` Socket.IO event to the user.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsUpdate"
+            example:
+              auto_mode: true
+              agent_personality: security
+      responses:
+        "200":
+          description: Saved settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsResult"
+              example:
+                status: success
+                auto_mode: true
+                agent_personality: security
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/chat/history:
+    get:
+      tags: [Chat]
+      operationId: getChatHistory
+      summary: Get chat messages
+      responses:
+        "200":
+          description: All messages for the user, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatMessage"
+              example:
+                - role: user
+                  content: Which issues are urgent?
+                  timestamp: "2026-01-01T10:00:00"
+                - role: assistant
+                  content: Two issues look urgent.
+                  timestamp: "2026-01-01T10:00:05"
+
+  /api/chat/sessions:
+    get:
+      tags: [Chat]
+      operationId: getChatSessions
+      summary: Get chat sessions grouped by day
+      responses:
+        "200":
+          description: One entry per day.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatSession"
+              example:
+                - id: "2026-01-01"
+                  title: Which issues are urgent?
+                  date: "2026-01-01"
+
+  /api/chat-command:
+    post:
+      tags: [Chat, AI]
+      operationId: runChatCommand
+      summary: Send a chat command
+      description: The AI can reply and can run label, comment, or close actions. Limited to 60 calls per user per hour.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatCommandRequest"
+            example:
+              command: Label issue 1347 as bug and close it.
+      responses:
+        "200":
+          description: Reply, actions run, and optional prediction.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatCommandResult"
+              example:
+                response: I labeled #1347 as bug and closed it.
+                executed:
+                  - action: label
+                    issue: 1347
+                    status: success
+                  - action: close
+                    issue: 1347
+                    status: success
+                prediction:
+                  estimated_days: 2.5
+                  confidence: 0.9
+                  reasoning: Low complexity and a clear fix.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/activity:
+    get:
+      tags: [Activity]
+      operationId: getActivity
+      summary: Get activity from the agent and from GitHub
+      responses:
+        "200":
+          description: Newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+              example:
+                - id: local_1
+                  action_type: close
+                  issue_number: "1347"
+                  repo_name: octocat/Hello-World
+                  details: "AI Agent: Successfully performed close on #1347"
+                  timestamp: "2026-01-01T10:00:00"
+                  source: ai_agent
+                - id: "123456"
+                  action_type: push
+                  repo_name: octocat/Hello-World
+                  details: Performed PushEvent on GitHub
+                  timestamp: "2026-01-01T09:00:00"
+                  source: github
+
+  /api/activity/{log_id}/undo:
+    post:
+      tags: [Activity]
+      operationId: undoActivity
+      summary: Undo a logged action
+      description: Reopens a closed issue when possible, then deletes the log row.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/LogId"
+      responses:
+        "200":
+          description: Action removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                status: success
+                message: Action undone
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/admin/auth-events:
+    get:
+      tags: [Auth]
+      operationId: listAuthEvents
+      summary: List sign-in events and rate-limit hits
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEvents"
+              example:
+                events:
+                  - event: login_failed
+                    email: person@example.com
+                    ip_address: 203.0.113.10
+                    user_id: null
+                    created_at: "2026-01-01T10:00:00Z"
+                total: 1
+                page: 1
+                per_page: 50
+
+  /api/security/alerts:
+    get:
+      tags: [Security]
+      operationId: listSecurityAlerts
+      summary: List security alerts from monitored repositories
+      parameters:
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [dependabot, code_scanning, secret_scanning]
+            default: dependabot
+          example: dependabot
+      responses:
+        "200":
+          description: Alerts and a status for each repository.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecurityAlerts"
+              example:
+                alerts:
+                  - id: "dependabot:octocat/Hello-World#3"
+                    number: 3
+                    source: dependabot
+                    repository: octocat/Hello-World
+                    state: open
+                    html_url: "https://github.com/octocat/Hello-World/security/dependabot/3"
+                    created_at: "2026-01-01T09:00:00Z"
+                    updated_at: "2026-01-01T09:30:00Z"
+                    severity: high
+                    summary: Prototype pollution in example-lib
+                    ghsa_id: GHSA-xxxx-yyyy-zzzz
+                    cve_id: CVE-2026-0001
+                    package: example-lib
+                    ecosystem: npm
+                    vulnerable_range: "< 2.0.0"
+                    first_patched_version: 2.0.0
+                    manifest_path: package.json
+                repositories:
+                  - name: octocat/Hello-World
+                    status: ok
+                    count: 1
+                    truncated: false
+                repositories_total: 1
+                repositories_checked: 1
+        "400":
+          description: Unknown source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unsupported security alert source.
+
+  /api/security/cases:
+    get:
+      tags: [Security]
+      operationId: listSecurityCases
+      summary: List security cases
+      responses:
+        "200":
+          description: Up to 100 cases, newest update first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SecurityCase"
+              example:
+                - id: 1
+                  finding_id: "dependabot:octocat/Hello-World#3"
+                  source: dependabot
+                  repository: octocat/Hello-World
+                  alert_number: 3
+                  title: "example-lib: Prototype pollution"
+                  severity: high
+                  status: new
+                  evidence_url: "https://github.com/octocat/Hello-World/security/dependabot/3"
+                  linked_work_item_number: null
+                  linked_work_item_title: null
+                  linked_work_item_url: null
+                  linked_work_item_kind: null
+                  created_at: "2026-01-01T10:00:00Z"
+                  updated_at: "2026-01-01T10:00:00Z"
+    post:
+      tags: [Security]
+      operationId: createSecurityCase
+      summary: Create a case from an open alert
+      description: The alert must be open and the repository must be monitored. Returns the existing case if it was already created.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SecurityCaseCreate"
+            example:
+              source: dependabot
+              repository: octocat/Hello-World
+              alert_number: 3
+      responses:
+        "201":
+          description: Case created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecurityCaseResult"
+              example:
+                case:
+                  id: 1
+                  finding_id: "dependabot:octocat/Hello-World#3"
+                  source: dependabot
+                  repository: octocat/Hello-World
+                  alert_number: 3
+                  title: "example-lib: Prototype pollution"
+                  severity: high
+                  status: new
+                  evidence_url: "https://github.com/octocat/Hello-World/security/dependabot/3"
+                  created_at: "2026-01-01T10:00:00Z"
+                  updated_at: "2026-01-01T10:00:00Z"
+                existing: false
+        "200":
+          description: Case already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecurityCaseResult"
+              example:
+                case:
+                  id: 1
+                  finding_id: "dependabot:octocat/Hello-World#3"
+                  status: new
+                existing: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: The alert is not open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Only currently open GitHub alerts can become new cases.
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /api/security/cases/{case_id}:
+    patch:
+      tags: [Security]
+      operationId: updateSecurityCase
+      summary: Change a case status
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SecurityCaseUpdate"
+            example:
+              status: investigating
+      responses:
+        "200":
+          description: Updated case.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecurityCaseResult"
+              example:
+                case:
+                  id: 1
+                  status: investigating
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/security/cases/{case_id}/related-work:
+    get:
+      tags: [Security]
+      operationId: findRelatedWork
+      summary: Find issues and pull requests that may relate to the case
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      responses:
+        "200":
+          description: Ranked candidates. A human must review each one.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelatedWork"
+              example:
+                candidates:
+                  - number: 1200
+                    title: Update example-lib to 2.0.0
+                    html_url: "https://github.com/octocat/Hello-World/pull/1200"
+                    kind: pull_request
+                    updated_at: "2026-01-01T09:00:00Z"
+                    match_score: 75
+                    evidence: [example-lib, pollution]
+                    review_required: true
+                scanned: 24
+                truncated: false
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+    put:
+      tags: [Security]
+      operationId: linkRelatedWork
+      summary: Link an open issue or pull request
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkItemLink"
+            example:
+              number: 1200
+      responses:
+        "200":
+          description: Linked case.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecurityCaseResult"
+              example:
+                case:
+                  id: 1
+                  linked_work_item_number: 1200
+                  linked_work_item_title: Update example-lib to 2.0.0
+                  linked_work_item_url: "https://github.com/octocat/Hello-World/pull/1200"
+                  linked_work_item_kind: pull_request
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: The work item is not open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Only an open GitHub issue or pull request can be linked.
+    delete:
+      tags: [Security]
+      operationId: unlinkRelatedWork
+      summary: Remove the linked work item
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/CaseId"
+      responses:
+        "200":
+          description: Case without a linked item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecurityCaseResult"
+              example:
+                case:
+                  id: 1
+                  linked_work_item_number: null
+
+  /api/stats:
+    get:
+      tags: [Stats]
+      operationId: getStats
+      summary: Get dashboard stats
+      responses:
+        "200":
+          description: Issue counts, priority split, and label split.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+              example:
+                open_issues: 42
+                total_issues: 42
+                repos_count: 3
+                closed_today: 2
+                high_priority: 5
+                actions_performed: 17
+                model: gemini-flash-lite-latest
+                priority_dist:
+                  - name: High
+                    count: 5
+                    color: var(--accent-pink)
+                  - name: Medium
+                    count: 20
+                    color: var(--accent-orange)
+                  - name: Low
+                    count: 17
+                    color: var(--accent-green)
+                labels_dist:
+                  - name: bug
+                    count: 12
+
+  /api/orgs:
+    get:
+      tags: [Organizations]
+      operationId: listOrgs
+      summary: List the user's organizations
+      responses:
+        "200":
+          description: GitHub organization objects. Empty for local accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Organization"
+              example:
+                - login: octo-org
+                  id: 1
+                  url: "https://api.github.com/orgs/octo-org"
+
+  /api/orgs/{org}/stats:
+    get:
+      tags: [Organizations]
+      operationId: getOrgStats
+      summary: Get organization stats
+      parameters:
+        - $ref: "#/components/parameters/Org"
+      responses:
+        "200":
+          description: Repo counts, health score, and a short insight.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgStats"
+              example:
+                org: octo-org
+                total_repos: 10
+                total_open_issues: 120
+                top_repos:
+                  - name: alpha
+                    full_name: octo-org/alpha
+                    open_issues: 40
+                    stars: 120
+                    last_updated: "2026-01-01T09:00:00Z"
+                health_score: 71.2
+                benchmarks:
+                  avg_response_time: 1.2 days
+                  pr_velocity: 4.0 / week
+                ai_insight: This organization looks healthy. Issue density is low.
+
+  /api/sync/prs:
+    post:
+      tags: [Pull requests]
+      operationId: syncPullRequests
+      summary: Scan monitored repos for pull requests
+      description: Adds a comment when a PR references a managed issue.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Repos scanned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResult"
+              example:
+                status: success
+                repos_synced: 3
+
+  /api/repos/{repo_name}/prs:
+    get:
+      tags: [Pull requests]
+      operationId: listPullRequests
+      summary: List open pull requests in a repository
+      parameters:
+        - $ref: "#/components/parameters/RepoName"
+      responses:
+        "200":
+          description: GitHub pull request objects. Empty for local accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PullRequest"
+              example:
+                - number: 1200
+                  title: Update example-lib to 2.0.0
+                  state: open
+                  html_url: "https://github.com/octocat/Hello-World/pull/1200"
+
+  /api/repos/{repo_name}/prs/{pr_number}/predict:
+    get:
+      tags: [Pull requests, AI]
+      operationId: predictPullRequest
+      summary: Predict the impact of a pull request
+      description: Reads the diff and asks the AI for a risk estimate. Limited to 60 calls per user per hour.
+      parameters:
+        - $ref: "#/components/parameters/RepoName"
+        - $ref: "#/components/parameters/PrNumber"
+      responses:
+        "200":
+          description: Prediction, or an `error` field when the diff or AI call failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PullRequestPrediction"
+              example:
+                risk_level: medium
+                break_probability: 35
+                summary: The change touches a shared helper used by two flows.
+                predicted_issues:
+                  - Missing test for the null case.
+                confidence: 0.72
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /security/csp-report:
+    post:
+      tags: [Security]
+      operationId: reportCspViolation
+      summary: Receive a CSP violation report
+      description: Called by browsers, not by clients. Logs the report. No session or CSRF token is needed.
+      requestBody:
+        required: false
+        content:
+          application/csp-report:
+            schema:
+              type: object
+              additionalProperties: true
+            example:
+              csp-report:
+                document-uri: "https://example.com/repos"
+                violated-directive: "script-src"
+      responses:
+        "204":
+          description: Report received.
+
+  /security/csp-report/{unused}:
+    get:
+      tags: [Security]
+      operationId: reportCspViolationGet
+      summary: Compatibility endpoint for report-uri
+      parameters:
+        - name: unused
+          in: path
+          required: true
+          schema: {type: string}
+          example: anything
+      responses:
+        "204":
+          description: Nothing to return.
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ia_token
+
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: Must equal the `csrf_token` cookie on POST, PUT, PATCH, and DELETE.
+      schema: {type: string}
+      example: 3rJ0...token
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+      example: 1
+    PerPage:
+      name: per_page
+      in: query
+      schema: {type: integer, default: 50}
+      example: 50
+    Owner:
+      name: owner
+      in: path
+      required: true
+      schema: {type: string}
+      example: octocat
+    Repo:
+      name: repo
+      in: path
+      required: true
+      schema: {type: string}
+      example: Hello-World
+    IssueNumber:
+      name: number
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+      example: 1347
+    CaseId:
+      name: case_id
+      in: path
+      required: true
+      schema: {type: integer}
+      example: 1
+    RepoName:
+      name: repo_name
+      in: path
+      required: true
+      description: Full repository name, `owner/repo`. It contains a slash.
+      schema: {type: string}
+      example: octocat/Hello-World
+    PrNumber:
+      name: pr_number
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+      example: 1200
+    Org:
+      name: org
+      in: path
+      required: true
+      schema: {type: string}
+      example: octo-org
+    LogId:
+      name: log_id
+      in: path
+      required: true
+      schema: {type: integer}
+      example: 1
+
+  responses:
+    BadRequest:
+      description: A field is missing or not valid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Missing required fields
+    Unauthorized:
+      description: No valid session cookie.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Unauthorized
+    Forbidden:
+      description: The CSRF token is missing or wrong, or the action is not allowed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: CSRF token missing or invalid
+    NotFound:
+      description: The resource does not exist for this user.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Security case not found.
+    TooManyRequests:
+      description: A rate limit was reached.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: AI rate limit reached. Try again later.
+    BadGateway:
+      description: GitHub could not be reached or returned a bad response.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: GitHub could not be reached to verify this finding.
+    ServerError:
+      description: The server could not complete the request.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Failed to analyze issue with AI
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        details:
+          description: Extra text from GitHub or another upstream service.
+      additionalProperties: true
+
+    Message:
+      type: object
+      properties:
+        status:
+          type: string
+        message:
+          type: string
+
+    HealthStatus:
+      type: object
+      required: [status, service]
+      properties:
+        status: {type: string}
+        service: {type: string}
+
+    AuthUrl:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string, format: uri}
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string, format: password}
+
+    RegisterRequest:
+      type: object
+      required: [email, password, username]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string, format: password}
+        username: {type: string}
+
+    RegisterResult:
+      type: object
+      additionalProperties: true
+      properties:
+        message: {type: string}
+        username: {type: string}
+
+    User:
+      type: object
+      additionalProperties: true
+      properties:
+        username: {type: string}
+        name: {type: string, nullable: true}
+        avatar_url: {type: string, nullable: true}
+        email: {type: string, nullable: true}
+        is_trial: {type: boolean}
+
+    Repository:
+      type: object
+      additionalProperties: true
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        full_name: {type: string}
+        private: {type: boolean}
+        description: {type: string, nullable: true}
+
+    RepoSelection:
+      type: object
+      required: [repo_ids]
+      properties:
+        repo_ids:
+          type: array
+          items: {type: integer}
+
+    Issue:
+      type: object
+      additionalProperties: true
+      properties:
+        number: {type: integer}
+        title: {type: string}
+        state: {type: string}
+        body: {type: string, nullable: true}
+        html_url: {type: string}
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+        assignees:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    Label:
+      type: object
+      additionalProperties: true
+      properties:
+        name: {type: string}
+        color: {type: string}
+
+    LabelRequest:
+      type: object
+      required: [labels]
+      properties:
+        labels:
+          type: array
+          items: {type: string}
+
+    AssignRequest:
+      type: object
+      required: [assignees]
+      properties:
+        assignees:
+          type: array
+          items: {type: string}
+
+    CommentRequest:
+      type: object
+      required: [body]
+      properties:
+        body: {type: string}
+
+    Comment:
+      type: object
+      additionalProperties: true
+      properties:
+        id: {type: integer}
+        body: {type: string}
+        html_url: {type: string}
+
+    TriageLabelRequest:
+      type: object
+      required: [label]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 50
+
+    TriageResult:
+      type: object
+      properties:
+        status: {type: string}
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+
+    AnalysisRequest:
+      type: object
+      required: [number, repo_full_name]
+      properties:
+        number: {type: integer}
+        repo_full_name: {type: string}
+        title: {type: string}
+        body: {type: string}
+
+    Analysis:
+      type: object
+      properties:
+        summary: {type: string}
+        rationale: {type: string}
+        label: {type: string}
+        priority:
+          type: string
+          enum: [low, medium, high]
+        suggested_action: {type: string}
+        confidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+        cached: {type: boolean}
+
+    DuplicateRequest:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string}
+        body: {type: string}
+        repo_full_name: {type: string}
+        number: {type: integer}
+
+    DuplicateMatch:
+      type: object
+      properties:
+        id: {type: string}
+        distance: {type: number}
+        document: {type: string}
+        metadata: {type: object, additionalProperties: true}
+
+    Settings:
+      type: object
+      properties:
+        auto_mode: {type: boolean}
+        agent_personality:
+          type: string
+          enum: [generalist, security, community]
+        rules:
+          type: array
+          items: {type: object, additionalProperties: true}
+        notifications:
+          type: object
+          additionalProperties: true
+
+    SettingsUpdate:
+      type: object
+      properties:
+        auto_mode: {type: boolean}
+        agent_personality:
+          type: string
+          enum: [generalist, security, community]
+        rules:
+          type: array
+          items: {type: object, additionalProperties: true}
+        notifications:
+          type: object
+          additionalProperties: true
+
+    SettingsResult:
+      type: object
+      properties:
+        status: {type: string}
+        auto_mode: {type: boolean}
+        agent_personality: {type: string}
+
+    ChatMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content: {type: string}
+        timestamp: {type: string}
+
+    ChatSession:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        date: {type: string}
+
+    ChatCommandRequest:
+      type: object
+      required: [command]
+      properties:
+        command: {type: string}
+
+    ChatCommandResult:
+      type: object
+      properties:
+        response: {type: string}
+        executed:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatAction"
+        prediction:
+          $ref: "#/components/schemas/ChatPrediction"
+
+    ChatAction:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [label, comment, close]
+        issue: {type: integer}
+        status:
+          type: string
+          enum: [success, failed, error]
+        error: {type: string}
+
+    ChatPrediction:
+      type: object
+      nullable: true
+      properties:
+        estimated_days: {type: number}
+        confidence: {type: number}
+        reasoning: {type: string}
+
+    ActivityItem:
+      type: object
+      properties:
+        id: {type: string}
+        action_type: {type: string}
+        issue_number: {type: string, nullable: true}
+        repo_name: {type: string, nullable: true}
+        details: {type: string}
+        timestamp: {type: string}
+        source:
+          type: string
+          enum: [ai_agent, github]
+
+    AuthEvents:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuthEvent"
+        total: {type: integer}
+        page: {type: integer}
+        per_page: {type: integer}
+
+    AuthEvent:
+      type: object
+      properties:
+        event:
+          type: string
+          enum: [login_success, login_failed, login_limited]
+        email: {type: string, nullable: true}
+        ip_address: {type: string, nullable: true}
+        user_id: {type: integer, nullable: true}
+        created_at: {type: string}
+
+    SecurityAlerts:
+      type: object
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SecurityAlert"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepoCheck"
+        repositories_total: {type: integer}
+        repositories_checked: {type: integer}
+        notice: {type: string}
+
+    SecurityAlert:
+      type: object
+      additionalProperties: true
+      properties:
+        id: {type: string}
+        number: {type: integer}
+        source:
+          type: string
+          enum: [dependabot, code_scanning, secret_scanning]
+        repository: {type: string}
+        state: {type: string}
+        html_url: {type: string}
+        created_at: {type: string}
+        updated_at: {type: string}
+        severity: {type: string}
+        summary: {type: string}
+        package: {type: string}
+        ecosystem: {type: string}
+        ghsa_id: {type: string, nullable: true}
+        cve_id: {type: string, nullable: true}
+        vulnerable_range: {type: string, nullable: true}
+        first_patched_version: {type: string, nullable: true}
+        manifest_path: {type: string, nullable: true}
+        detail: {type: string, nullable: true}
+        line: {type: integer, nullable: true}
+        validity: {type: string, nullable: true}
+        publicly_leaked: {type: boolean}
+
+    RepoCheck:
+      type: object
+      properties:
+        name: {type: string}
+        status:
+          type: string
+          enum: [ok, permission_required, unavailable, error]
+        count: {type: integer}
+        truncated: {type: boolean}
+        message: {type: string}
+
+    SecurityCaseCreate:
+      type: object
+      required: [source, repository, alert_number]
+      properties:
+        source:
+          type: string
+          enum: [dependabot, code_scanning, secret_scanning]
+        repository: {type: string}
+        alert_number:
+          type: integer
+          minimum: 1
+
+    SecurityCaseUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [new, investigating, accepted, resolved]
+
+    SecurityCase:
+      type: object
+      properties:
+        id: {type: integer}
+        finding_id: {type: string}
+        source: {type: string}
+        repository: {type: string}
+        alert_number: {type: integer}
+        title: {type: string}
+        severity: {type: string}
+        status:
+          type: string
+          enum: [new, investigating, accepted, resolved]
+        evidence_url: {type: string, nullable: true}
+        linked_work_item_number: {type: integer, nullable: true}
+        linked_work_item_title: {type: string, nullable: true}
+        linked_work_item_url: {type: string, nullable: true}
+        linked_work_item_kind:
+          type: string
+          nullable: true
+          enum: [issue, pull_request]
+        created_at: {type: string, nullable: true}
+        updated_at: {type: string, nullable: true}
+
+    SecurityCaseResult:
+      type: object
+      properties:
+        case:
+          $ref: "#/components/schemas/SecurityCase"
+        existing: {type: boolean}
+
+    WorkItemLink:
+      type: object
+      required: [number]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+
+    RelatedWork:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkCandidate"
+        scanned: {type: integer}
+        truncated: {type: boolean}
+
+    WorkCandidate:
+      type: object
+      properties:
+        number: {type: integer}
+        title: {type: string}
+        html_url: {type: string}
+        kind:
+          type: string
+          enum: [issue, pull_request]
+        updated_at: {type: string}
+        match_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        evidence:
+          type: array
+          items: {type: string}
+        review_required: {type: boolean}
+
+    Stats:
+      type: object
+      properties:
+        open_issues: {type: integer}
+        total_issues: {type: integer}
+        repos_count: {type: integer}
+        closed_today: {type: integer}
+        high_priority: {type: integer}
+        actions_performed: {type: integer}
+        model: {type: string}
+        priority_dist:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              count: {type: integer}
+              color: {type: string}
+        labels_dist:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              count: {type: integer}
+
+    Organization:
+      type: object
+      additionalProperties: true
+      properties:
+        login: {type: string}
+        id: {type: integer}
+        url: {type: string}
+
+    OrgStats:
+      type: object
+      properties:
+        org: {type: string}
+        total_repos: {type: integer}
+        total_open_issues: {type: integer}
+        top_repos:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              full_name: {type: string}
+              open_issues: {type: integer}
+              stars: {type: integer}
+              last_updated: {type: string}
+        health_score: {type: number}
+        benchmarks:
+          type: object
+          properties:
+            avg_response_time: {type: string}
+            pr_velocity: {type: string}
+        ai_insight: {type: string}
+
+    SyncResult:
+      type: object
+      properties:
+        status: {type: string}
+        repos_synced: {type: integer}
+
+    PullRequest:
+      type: object
+      additionalProperties: true
+      properties:
+        number: {type: integer}
+        title: {type: string}
+        state: {type: string}
+        html_url: {type: string}
+
+    PullRequestPrediction:
+      type: object
+      properties:
+        risk_level:
+          type: string
+          enum: [low, medium, high]
+        break_probability:
+          type: integer
+          minimum: 0
+          maximum: 100
+        summary: {type: string}
+        predicted_issues:
+          type: array
+          items: {type: string}
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        error: {type: string}
