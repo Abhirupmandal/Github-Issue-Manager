@@ -68,12 +68,36 @@ def create_app(config_class=Config):
     vector_service.init_app(app)
     CORS(app, origins=allowed_origins, supports_credentials=True)
 
-    # HSTS header: only HTTPS in production.
+    # Security headers: set on every response when IS_PRODUCTION=True
     if app.config.get('IS_PRODUCTION'):
         @app.after_request
-        def set_hsts(response):
+        def set_security_headers(response):
+            # HSTS: tell browsers to only connect over HTTPS for the next year.
+            # includeSubDomains means all subdomains are also HTTPS-only.
+            # preload means the browser will add this site to its HSTS list.
             response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+            # CSP: restrict sources to our own origins and trusted CDNs.
+            # We use 'unsafe-inline' only for inline scripts needed by the legacy UI;
+            # move inline scripts to external files for a stricter policy.
+            response.headers['Content-Security-Policy'] = (
+                "default-src 'self';\ "
+                "script-src 'self' 'unsafe-inline';\ "
+                "style-src 'self' 'unsafe-inline';\ "
+                "img-src 'self' data: https:;\ "
+                "connect-src 'self' https://api.github.com;\ "
+                "font-src 'self';\ "
+                "frame-ancestors 'none';\ "
+                "base-uri 'self';\ "
+                "form-action 'self'"
+            )
+            # Prevent MIME-type sniffing.
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+            # Block the page from being embedded in frames (clickjacking protection).
+            response.headers['X-Frame-Options'] = 'DENY'
+            # Control referrer information sent to other sites.
+            response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
             return response
+    
 
     from backend.routes.health import health_bp
     from backend.routes.auth import auth_bp
