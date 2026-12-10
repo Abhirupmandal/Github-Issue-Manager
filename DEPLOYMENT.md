@@ -25,7 +25,7 @@ This guide outlines the steps to deploy the application to production.
    - `FLASK_PORT`: (Optional) Bind port. Defaults to `5000`.
    - `FLASK_ENV`: Set to `production` on a deployed server. This marks the `ia_token` cookie Secure, so browsers send it only over HTTPS. If it is unset or not `production`, the cookie is **not** Secure and can travel over HTTP. Use a non-production value only for local development.
 
-Notes: CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set. A production deploy without `FLASK_ENV=production` will issue non-Secure cookies.
+Notes: with `FLASK_ENV=production`, the backend refuses to start if `SECRET_KEY` or `TOKEN_ENCRYPTION_KEY` is missing, so GitHub sign-in cannot fail later with a 500. CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set. A production deploy without `FLASK_ENV=production` will issue non-Secure cookies.
 
 ## 2. Frontend (Vercel)
 

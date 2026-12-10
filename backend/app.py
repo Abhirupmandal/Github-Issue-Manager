@@ -5,16 +5,32 @@ from flask_cors import CORS
 
 from backend.extensions import db, socketio
 from backend.config import Config
+from backend.services import token_cipher
+from backend.services.auth_service import encrypt_plaintext_tokens
 from backend.services.vector_service import vector_service
+
+
+def check_production_config(app):
+    """Refuse to start in production without the keys that sessions and tokens need."""
+    if not app.config.get('IS_PRODUCTION'):
+        return
+    missing = []
+    if not app.config.get('TOKEN_ENCRYPTION_KEY'):
+        missing.append('TOKEN_ENCRYPTION_KEY')
+    if not app.config.get('SECRET_KEY_FROM_ENV'):
+        # The random fallback changes on every restart and is not shared between workers.
+        missing.append('SECRET_KEY')
+    if missing:
+        raise RuntimeError(
+            'Refusing to start in production: set ' + ' and '.join(missing)
+            + ' in the environment. Without these keys, logins and GitHub sign-in fail.'
+        )
 
 
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
-
-    db.init_app(app)
-    socketio.init_app(app)
-    vector_service.init_app(app)
+    check_production_config(app)
 
     frontend_url = (app.config.get('FRONTEND_URL') or 'http://localhost:5173').rstrip('/')
     app.config.update(
@@ -23,6 +39,12 @@ def create_app(config_class=Config):
     )
     allowed_origins = os.environ.get('ALLOWED_ORIGINS', frontend_url).split(',')
     allowed_origins = [origin.strip() for origin in allowed_origins if origin.strip()]
+
+    token_cipher.configure(app.config.get('TOKEN_ENCRYPTION_KEY'))
+
+    db.init_app(app)
+    socketio.init_app(app)
+    vector_service.init_app(app)
     CORS(app, origins=allowed_origins, supports_credentials=True)
 
     from backend.routes.health import health_bp
@@ -35,6 +57,9 @@ def create_app(config_class=Config):
 
     with app.app_context():
         db.create_all()
+        # Replace plain tokens left by older versions, once a key is set.
+        if app.config.get('TOKEN_ENCRYPTION_KEY'):
+            encrypt_plaintext_tokens()
 
     return app
 

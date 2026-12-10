@@ -69,6 +69,7 @@ pip install -r requirements.txt
 Copy `.env.example` to `.env` and fill in the values. Key backend variables:
 
 - `SECRET_KEY`: A long random string for sessions.
+- `TOKEN_ENCRYPTION_KEY`: Key that encrypts GitHub tokens before they are stored, so a copied database file holds no usable credentials. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep it secret and do not change it: stored tokens cannot be read without it, and users must sign in with GitHub again. GitHub sign-in and new sign-ups fail while it is unset.
 - `GEMINI_API_KEY`: Google AI API key.
 - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials.
 - `FRONTEND_URL`: Frontend origin used for CORS. Defaults to `http://localhost:5173`.

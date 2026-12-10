@@ -20,6 +20,7 @@ class TestConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     GEMINI_API_KEY = "test-key"
     GEMINI_MODEL = "gemini-test"
+    TOKEN_ENCRYPTION_KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY='
 
 
 @pytest.fixture

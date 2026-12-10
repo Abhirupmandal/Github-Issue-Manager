@@ -6,6 +6,7 @@ from flask import jsonify, request
 
 from backend.extensions import db
 from backend.models import AppSession, User
+from backend.services import token_cipher
 
 SESSION_LIFETIME_DAYS = 30
 SESSION_COOKIE_NAME = 'ia_token'
@@ -64,6 +65,18 @@ def require_csrf():
         return None
     return jsonify({'error': 'CSRF token missing or invalid'}), 403
 
+
+def encrypt_plaintext_tokens():
+    """Encrypt GitHub tokens that an earlier version stored as plain text."""
+    changed = 0
+    for user in User.query.all():
+        stored = user.access_token_encrypted
+        if stored and not stored.startswith(token_cipher.PREFIX):
+            user.access_token_encrypted = token_cipher.encrypt(stored)
+            changed += 1
+    if changed:
+        db.session.commit()
+    return changed
 
 
 def revoke_app_session(token):

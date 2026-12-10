@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
 from backend.extensions import db
+from backend.services import token_cipher
 
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -11,7 +12,15 @@ class User(db.Model):
     avatar_url = db.Column(db.String(255))
     password_hash = db.Column(db.String(255))
     is_trial = db.Column(db.Boolean, default=False)
-    access_token = db.Column(db.String(255))
+    access_token_encrypted = db.Column('access_token', db.String(500))
+
+    @property
+    def access_token(self):
+        return token_cipher.decrypt(self.access_token_encrypted)
+
+    @access_token.setter
+    def access_token(self, value):
+        self.access_token_encrypted = token_cipher.encrypt(value)
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     
     def set_password(self, password):
