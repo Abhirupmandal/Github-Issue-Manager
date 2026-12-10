@@ -65,7 +65,7 @@ export default function Dashboard() {
 
     
     if (!socketRef.current) {
-      socketRef.current = io(API_BASE)
+      socketRef.current = io(API_BASE, { withCredentials: true })
       socketRef.current.on('settings_updated', (data) => {
         setAutoMode(data.auto_mode)
         setToggling(false)

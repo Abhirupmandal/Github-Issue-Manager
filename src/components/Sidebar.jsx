@@ -71,7 +71,7 @@ export default function Sidebar() {
       }).catch(() => {})
 
     
-    const socket = io(API)
+    const socket = io(API, { withCredentials: true })
     socket.on('settings_updated', (data) => {
       setAgentActive(data.auto_mode)
     })

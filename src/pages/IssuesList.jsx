@@ -36,7 +36,7 @@ export default function IssuesList() {
     fetchIssues()
     
     
-    const socket = io(API_BASE)
+    const socket = io(API_BASE, { withCredentials: true })
     socket.on('activity_update', () => {
       fetchIssues()
       if (window.playAISound) window.playAISound('action')

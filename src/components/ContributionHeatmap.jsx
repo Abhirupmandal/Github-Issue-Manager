@@ -16,7 +16,7 @@ export default function ContributionHeatmap({ loading: externalLoading }) {
 
   
   useEffect(() => {
-    const socket = io(API_BASE)
+    const socket = io(API_BASE, { withCredentials: true })
     
     socket.on('activity_update', (payload) => {
       

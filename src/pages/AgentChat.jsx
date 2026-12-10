@@ -36,7 +36,7 @@ export default function AgentChat() {
     fetchAgentData()
     
     
-    const socket = io(API_BASE)
+    const socket = io(API_BASE, { withCredentials: true })
     
     socket.on('activity_update', (newAction) => {
       const formatted = {

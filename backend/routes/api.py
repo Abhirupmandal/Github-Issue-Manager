@@ -6,10 +6,11 @@ import json
 from google import genai
 import re
 from datetime import datetime, timedelta, timezone
-from backend.extensions import db, socketio
+from backend.extensions import db
 from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage, SecurityCase
 from backend.services.vector_service import vector_service
 from backend.services.pr_service import pr_service
+from backend.realtime import emit_to_user
 from backend.services.auth_service import get_current_user, require_csrf
 from backend.services.rate_limit import ai_limiter
 
@@ -789,7 +790,7 @@ def update_settings():
         db.session.rollback()
         return jsonify({'error': 'Failed to save settings', 'details': str(e)}), 500
     
-    socketio.emit('settings_updated', {
+    emit_to_user(user.id, 'settings_updated', {
         'auto_mode': settings.auto_mode,
         'agent_personality': settings.agent_personality
     })
@@ -966,8 +967,7 @@ def chat_command():
                     db.session.add(log)
                     results.append({'action': action_type, 'issue': issue_num, 'status': 'success'})
                     
-                    socketio.emit('activity_update', {
-                        'user_id': user.id,
+                    emit_to_user(user.id, 'activity_update', {
                         'action': action_type,
                         'issue': issue_num,
                         'repo': repo_name,

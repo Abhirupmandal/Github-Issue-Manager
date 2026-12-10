@@ -21,7 +21,7 @@ export default function ActivityLog() {
     fetchActivity()
     
     
-    const socket = io(API_BASE)
+    const socket = io(API_BASE, { withCredentials: true })
     socket.on('activity_update', (newAction) => {
       const formatted = {
         id: `socket_${Date.now()}`,
