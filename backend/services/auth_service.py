@@ -93,3 +93,12 @@ def revoke_app_session(token):
     if session and not session.revoked_at:
         session.revoked_at = datetime.now(timezone.utc)
         db.session.commit()
+
+
+def cleanup_old_auth_events(older_than_days=90):
+    """Delete AuthEvent rows older than *older_than_days* so the table does not grow without limit."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=older_than_days)
+    deleted, _ = db.session.query(AuthEvent).filter(AuthEvent.created_at < cutoff).delete(synchronize_session='fetch')
+    db.session.commit()
+    return deleted
+
