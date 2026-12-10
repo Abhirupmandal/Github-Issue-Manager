@@ -1,3 +1,5 @@
+from functools import wraps
+
 from flask import Blueprint, g, jsonify, request, current_app
 import requests
 import json
@@ -9,9 +11,20 @@ from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLo
 from backend.services.vector_service import vector_service
 from backend.services.pr_service import pr_service
 from backend.services.auth_service import get_current_user, require_csrf
+from backend.services.rate_limit import ai_limiter
 
 api_bp = Blueprint('api', __name__)
 api_bp.before_request(require_csrf)
+
+
+def ai_rate_limited(view):
+    """Reject an AI call when the user has used up their hourly quota."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not ai_limiter.allow(g.user.id):
+            return jsonify({'error': 'AI rate limit reached. Try again later.'}), 429
+        return view(*args, **kwargs)
+    return wrapper
 
 
 @api_bp.before_request
@@ -518,6 +531,7 @@ def get_issue_detail(owner, repo, number):
     return jsonify(response.json())
 
 @api_bp.route('/analyze-issue', methods=['POST'])
+@ai_rate_limited
 def analyze_issue():
     user = g.user
         
@@ -704,6 +718,7 @@ def close_issue(owner, repo, number):
     
     return jsonify(response.json()), response.status_code
 @api_bp.route('/issues/duplicates', methods=['POST'])
+@ai_rate_limited
 def find_duplicates():
     user = g.user
         
@@ -815,6 +830,7 @@ def get_chat_sessions():
     } for date, content in results])
 
 @api_bp.route('/chat-command', methods=['POST'])
+@ai_rate_limited
 def chat_command():
     user = g.user
         
@@ -1300,6 +1316,7 @@ def get_repo_prs(repo_name):
         return jsonify({'error': str(e)}), 500
 
 @api_bp.route('/repos/<path:repo_name>/prs/<int:pr_number>/predict')
+@ai_rate_limited
 def predict_pr(repo_name, pr_number):
     user = g.user
         
