@@ -1,7 +1,7 @@
 import os
 import uuid
 
-from flask import Flask
+from flask import Flask, redirect
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -58,6 +58,14 @@ def create_app(config_class=Config):
             SESSION_COOKIE_HTTPONLY=True,
             SESSION_COOKIE_SAMESITE='Lax',
         )
+        # Minimal security headers in development so the pattern is visible.
+        if app.config.get('IS_PRODUCTION') is False and app.config.get('FLASK_DEBUG') != '1':
+            @app.after_request
+            def dev_headers(response):
+                response.headers['X-Content-Type-Options'] = 'nosniff'
+                response.headers['X-Frame-Options'] = 'DENY'
+                response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+                return response
     allowed_origins = os.environ.get('ALLOWED_ORIGINS', frontend_url).split(',')
     allowed_origins = [origin.strip() for origin in allowed_origins if origin.strip()]
 
@@ -105,6 +113,15 @@ def create_app(config_class=Config):
     from backend.routes.health import health_bp
     from backend.routes.auth import auth_bp
     from backend.routes.api import api_bp
+
+    # Redirect HTTP to HTTPS in production.
+    if app.config.get('IS_PRODUCTION'):
+        @app.before_request
+        def https_redirect(request):
+            if not request.url.startswith('https://') and not request.path.startswith('/auth/health'):
+                url = request.url.replace('http://', 'https://', 1)
+                code = 302
+                return redirect(url, code=code)
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp, url_prefix='/auth')
