@@ -12,6 +12,7 @@ from backend.services.auth_service import (
     SESSION_LIFETIME_DAYS,
     get_current_user,
     issue_app_session,
+    record_auth_event,
     require_csrf,
     revoke_app_session,
 )
@@ -124,6 +125,7 @@ def github_callback():
         user.avatar_url = user_data.get('avatar_url')
         
     db.session.commit()
+    record_auth_event('login_success', email=user.email, user_id=user.id)
 
     app_token = issue_app_session(user)
     frontend_url = current_app.config['FRONTEND_URL'].rstrip('/')
@@ -196,16 +198,19 @@ def login():
         
     email_key = str(email).strip().lower()
     if not login_ip_limiter.allow(request.remote_addr) or not login_email_limiter.allow(email_key):
+        record_auth_event('login_limited', email=email_key)
         return jsonify({'error': 'Too many sign-in attempts. Try again later.'}), 429
 
     user = User.query.filter_by(email=email).first()
     
     if not user or not user.check_password(password):
+        record_auth_event('login_failed', email=email_key, user_id=user.id if user else None)
         return jsonify({'error': 'Invalid email or password'}), 401
         
     if not user.access_token:
         user.access_token = f"local_{uuid.uuid4().hex}"
         db.session.commit()
+    record_auth_event('login_success', email=user.email, user_id=user.id)
     app_token = issue_app_session(user)
     response = jsonify({
         'username': user.username,

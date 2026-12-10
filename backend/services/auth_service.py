@@ -2,10 +2,10 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
 
-from flask import jsonify, request
+from flask import current_app, jsonify, request
 
 from backend.extensions import db
-from backend.models import AppSession, User
+from backend.models import AppSession, AuthEvent, User
 from backend.services import token_cipher
 
 SESSION_LIFETIME_DAYS = 30
@@ -64,6 +64,15 @@ def require_csrf():
     if token and secrets.compare_digest(token, request.cookies.get(CSRF_COOKIE_NAME, '')):
         return None
     return jsonify({'error': 'CSRF token missing or invalid'}), 403
+
+
+def record_auth_event(event, email=None, user_id=None):
+    """Store one sign-in event, and log failed attempts so guessing is visible."""
+    email = (email or '').strip().lower()[:120] or None
+    db.session.add(AuthEvent(event=event, email=email, ip_address=request.remote_addr, user_id=user_id))
+    db.session.commit()
+    if event in ('login_failed', 'login_limited'):
+        current_app.logger.warning('Sign-in %s for %s from %s', event, email or '-', request.remote_addr or '-')
 
 
 def encrypt_plaintext_tokens():

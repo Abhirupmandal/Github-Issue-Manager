@@ -100,6 +100,15 @@ class SecurityCase(db.Model):
         db.UniqueConstraint('user_id', 'finding_id', name='uq_security_case_user_finding'),
     )
 
+class AuthEvent(db.Model):
+    """One row per sign-in event, so password guessing shows up in the logs."""
+    id = db.Column(db.Integer, primary_key=True)
+    event = db.Column(db.String(30), nullable=False)
+    email = db.Column(db.String(120))
+    ip_address = db.Column(db.String(45))
+    created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+
 class AppSession(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     token_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
