@@ -10,12 +10,13 @@ from backend.services.auth_service import (
     SESSION_COOKIE_NAME,
     SESSION_LIFETIME_DAYS,
     get_current_user,
-    has_valid_csrf_token,
+    require_csrf,
     issue_app_session,
     revoke_app_session,
 )
 
 auth_bp = Blueprint('auth', __name__)
+auth_bp.before_request(require_csrf)
 
 GITHUB_AUTH_URL = "https://github.com/login/oauth/authorize"
 GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token"
@@ -58,11 +59,6 @@ def _clear_session_cookie(response):
         response.delete_cookie(name, **_cookie_options())
     return response
 
-
-@auth_bp.before_request
-def block_unsafe_cookie_requests():
-    if not has_valid_csrf_token():
-        return jsonify({'error': 'CSRF token missing or invalid'}), 403
 
 @auth_bp.route('/github')
 def github_login():

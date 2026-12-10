@@ -84,7 +84,7 @@ def test_logout_needs_token_and_keeps_session_without_it(session_client):
     assert session_client.get('/auth/me').status_code == 401
 
 
-def test_login_sets_csrf_cookie(client):
+def test_register_sets_csrf_cookie(client):
     response = client.post('/auth/register', json={
         'email': 'csrf@example.com',
         'password': 'password123',

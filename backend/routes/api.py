@@ -8,15 +8,10 @@ from backend.extensions import db, socketio
 from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage, SecurityCase
 from backend.services.vector_service import vector_service
 from backend.services.pr_service import pr_service
-from backend.services.auth_service import get_current_user, has_valid_csrf_token
+from backend.services.auth_service import get_current_user, require_csrf
 
 api_bp = Blueprint('api', __name__)
-
-
-@api_bp.before_request
-def block_unsafe_cookie_requests():
-    if not has_valid_csrf_token():
-        return jsonify({'error': 'CSRF token missing or invalid'}), 403
+api_bp.before_request(require_csrf)
 
 
 @api_bp.before_request

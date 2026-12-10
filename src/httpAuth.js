@@ -5,11 +5,10 @@
 
 const AUTH_PAGES = new Set(['/login', '/signup'])
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
-const CSRF_COOKIE = 'csrf_token'
+const CSRF_COOKIE_PATTERN = /(?:^|; )csrf_token=([^;]*)/
 const CSRF_HEADER = 'X-CSRF-Token'
 
-const readCookie = (name) =>
-  document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))?.[1] ?? ''
+const csrfToken = () => document.cookie.match(CSRF_COOKIE_PATTERN)?.[1] ?? ''
 
 const isUnsafe = (method) => !SAFE_METHODS.has((method || 'GET').toUpperCase())
 
@@ -23,7 +22,7 @@ export const redirectToLogin = () => {
 
 export const withCredentials = (fetchImpl) => async (input, init = {}) => {
   const headers = new Headers(init.headers || input?.headers)
-  if (isUnsafe(init.method || input?.method)) headers.set(CSRF_HEADER, readCookie(CSRF_COOKIE))
+  if (isUnsafe(init.method || input?.method)) headers.set(CSRF_HEADER, csrfToken())
   const response = await fetchImpl(input, { ...init, headers, credentials: 'include' })
   if (response.status === 401) redirectToLogin()
   return response
@@ -32,7 +31,7 @@ export const withCredentials = (fetchImpl) => async (input, init = {}) => {
 export const installAxiosAuth = (axiosInstance) => {
   axiosInstance.defaults.withCredentials = true
   axiosInstance.interceptors.request.use((config) => {
-    if (isUnsafe(config.method)) config.headers.set(CSRF_HEADER, readCookie(CSRF_COOKIE))
+    if (isUnsafe(config.method)) config.headers.set(CSRF_HEADER, csrfToken())
     return config
   })
   axiosInstance.interceptors.response.use(

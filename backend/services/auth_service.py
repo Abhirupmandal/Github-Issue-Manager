@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
 
-from flask import request
+from flask import jsonify, request
 
 from backend.extensions import db
 from backend.models import AppSession, User
@@ -51,17 +51,19 @@ def get_current_user():
     return get_user_for_app_token(request.cookies.get(SESSION_COOKIE_NAME))
 
 
-def has_valid_csrf_token():
-    """Double-submit check for state-changing requests that carry a session cookie.
+def require_csrf():
+    """Blueprint before_request hook: block forged state-changing cookie requests.
 
-    The CSRF cookie is readable by the frontend, which echoes it in
-    X-CSRF-Token. Another site can send the session cookie but cannot read it.
+    Another site can make the browser send the session cookie, but it cannot
+    read the csrf_token cookie to copy it into the X-CSRF-Token header.
     """
     if request.method not in UNSAFE_METHODS or SESSION_COOKIE_NAME not in request.cookies:
-        return True
-    sent = request.headers.get(CSRF_HEADER_NAME, '')
-    expected = request.cookies.get(CSRF_COOKIE_NAME, '')
-    return bool(sent and expected) and secrets.compare_digest(sent, expected)
+        return None
+    token = request.headers.get(CSRF_HEADER_NAME, '')
+    if token and secrets.compare_digest(token, request.cookies.get(CSRF_COOKIE_NAME, '')):
+        return None
+    return jsonify({'error': 'CSRF token missing or invalid'}), 403
+
 
 
 def revoke_app_session(token):
