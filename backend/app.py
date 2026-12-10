@@ -89,6 +89,18 @@ def create_app(config_class=Config):
             # CSP: restrict sources to our own origins and trusted CDNs.
             # We use 'unsafe-inline' only for inline scripts needed by the legacy UI;
             # move inline scripts to external files for a stricter policy.
+            response.headers['Content-Security-Policy-Report-Only'] = (
+                "default-src 'self';\ "
+                "script-src 'self' 'unsafe-inline';\ "
+                "style-src 'self' 'unsafe-inline';\ "
+                "img-src 'self' data: https:;\ "
+                "connect-src 'self' https://api.github.com;\ "
+                "font-src 'self';\ "
+                "frame-ancestors 'none';\ "
+                "base-uri 'self';\ "
+                "form-action 'self'"
+            )
+            # Also set regular CSP as fallback for browsers that don't support report-only.
             response.headers['Content-Security-Policy'] = (
                 "default-src 'self';\ "
                 "script-src 'self' 'unsafe-inline';\ "
@@ -106,14 +118,15 @@ def create_app(config_class=Config):
             response.headers['X-Frame-Options'] = 'DENY'
             # Control referrer information sent to other sites.
             response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-                        # Request ID for incident correlation across logs.
+            # Request ID for incident correlation across logs.
             response.headers['X-Request-ID'] = str(uuid.uuid4())
             return response
     
+    
     from backend.routes.health import health_bp
-
     from backend.routes.auth import auth_bp
     from backend.routes.api import api_bp
+    from backend.routes.security import security_bp
 
     # Redirect HTTP to HTTPS in production.
     if app.config.get('IS_PRODUCTION'):
@@ -127,6 +140,8 @@ def create_app(config_class=Config):
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(api_bp, url_prefix='/api')
+    app.register_blueprint(security_bp, url_prefix='/security')
+
 
     with app.app_context():
         db.create_all()
