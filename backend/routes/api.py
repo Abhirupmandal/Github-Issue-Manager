@@ -89,20 +89,44 @@ def get_security_alerts():
             repositories.append({'name': full_name, 'status': 'error', 'message': 'Repository name is invalid.'})
             continue
 
+        repo_alerts = []
+        truncated = False
+        status = None
+        first_response = None
+        network_error = False
         try:
-            response = github_request(
-                'GET',
-                f'https://api.github.com/repos/{full_name}/{source_paths[source]}',
-                headers=headers,
-                params={'state': 'open', 'per_page': 100},
-            )
+            for page in range(1, 6):
+                response = github_request(
+                    'GET',
+                    f'https://api.github.com/repos/{full_name}/{source_paths[source]}',
+                    headers=headers,
+                    params={'state': 'open', 'per_page': 100, 'page': page},
+                )
+                if page == 1:
+                    first_response = response
+                    status = response.status_code
+                    if status != 200:
+                        break
+                if response.status_code != 200:
+                    break
+                batch = response.json()
+                if not isinstance(batch, list):
+                    break
+                repo_alerts.extend(batch)
+                if 'rel="next"' not in response.headers.get('Link', ''):
+                    break
+                if page == 5:
+                    truncated = True
+                    break
         except requests.RequestException:
+            network_error = True
+
+        if network_error:
             current_app.logger.exception('Security alert fetch failed for %s', full_name)
             repositories.append({'name': full_name, 'status': 'error', 'message': 'GitHub could not be reached.'})
             continue
 
-        if response.status_code == 200:
-            repo_alerts = response.json()
+        if status == 200:
             if not isinstance(repo_alerts, list):
                 repositories.append({'name': full_name, 'status': 'error', 'message': 'GitHub returned an unexpected alert response.'})
                 continue
@@ -113,7 +137,7 @@ def get_security_alerts():
                 'name': full_name,
                 'status': 'ok',
                 'count': len(repo_alerts),
-                'truncated': 'rel="next"' in response.headers.get('Link', '')
+                'truncated': truncated
             })
             for alert in repo_alerts:
                 if source == 'dependabot':
@@ -171,13 +195,13 @@ def get_security_alerts():
                     'updated_at': alert.get('updated_at'),
                     **normalized
                 })
-        elif response.status_code == 403:
+        elif status == 403:
             repositories.append({
                 'name': full_name,
                 'status': 'permission_required',
                 'message': 'GitHub denied access. The OAuth app may need the security_events scope, and your account needs access to repository security alerts.'
             })
-        elif response.status_code == 404:
+        elif status == 404:
             repositories.append({
                 'name': full_name,
                 'status': 'unavailable',
@@ -1033,10 +1057,14 @@ def get_activity():
     github_events = []
     if not user.access_token.startswith('local_'):
         try:
-            gh_url = f"https://api.github.com/users/{user.username}/events/public?per_page=30"
-            res = github_request('GET', gh_url, headers={"Authorization": f"token {user.access_token}"})
-            if res.ok:
-                for ev in res.json():
+            events, _ = fetch_pages(
+                f"https://api.github.com/users/{user.username}/events/public",
+                {"Authorization": f"token {user.access_token}"},
+                params={'per_page': 30},
+                max_pages=3,
+            )
+            if events:
+                for ev in events:
                     github_events.append({
                         'id': ev['id'],
                         'action_type': ev['type'].replace('Event', '').lower(),
@@ -1296,11 +1324,14 @@ def get_org_stats(org):
 
     headers = {"Authorization": f"token {user.access_token}"}
     
-    repos_res = github_request('GET', f"https://api.github.com/orgs/{org}/repos?per_page=100", headers=headers)
-    if not repos_res.ok:
-        return jsonify({'error': 'Failed to fetch org repos'}), repos_res.status_code
-        
-    repos = repos_res.json()
+    repos, error_response = fetch_pages(
+        f"https://api.github.com/orgs/{org}/repos",
+        headers,
+        params={'per_page': 100},
+    )
+    if error_response is not None:
+        return jsonify({'error': 'Failed to fetch org repos'}), error_response.status_code
+    repos = repos or []
     
     open_issues = 0
     repos_data = []
