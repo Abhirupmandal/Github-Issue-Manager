@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -112,27 +113,56 @@ def main():
     if args.limit:
         issues = issues[:args.limit]
 
+    cache_path = ROOT / 'eval' / 'results_cache.json'
+    cache = {}
+    if cache_path.exists():
+        try:
+            cache = json.loads(cache_path.read_text(encoding='utf-8'))
+        except (json.JSONDecodeError, OSError):
+            cache = {}
+
     expected = []
     predicted = []
     failures = []
     for issue in issues:
-        answer = None
-        for attempt in (1, 2):
-            try:
-                response = client.models.generate_content(
-                    model=model,
-                    contents=build_analysis_prompt(issue['title'], issue['body'])
-                )
-                answer = parse_analysis(response.text)
-                break
-            except Exception as error:  # noqa: BLE001 - report every failure
-                if attempt == 2:
+        issue_id = issue['id']
+        if issue_id in cache:
+            answer = {'label': cache[issue_id]}
+        else:
+            answer = None
+            # Stay under the free-tier rate limit of 15 requests per minute.
+            time.sleep(4.5)
+            for attempt in range(1, 6):
+                try:
+                    response = client.models.generate_content(
+                        model=model,
+                        contents=build_analysis_prompt(issue['title'], issue['body'])
+                    )
+                    answer = parse_analysis(response.text)
+                    break
+                except Exception as error:  # noqa: BLE001 - report every failure
+                    message = str(error)
+                    if '429' in message or 'RESOURCE_EXHAUSTED' in message or '503' in message or 'UNAVAILABLE' in message:
+                        delay = 20
+                        for token in message.split():
+                            if token.endswith('s.') or token.endswith('s,'):
+                                try:
+                                    delay = max(delay, int(float(token.rstrip('s.,'))))
+                                except ValueError:
+                                    pass
+                        if attempt < 5:
+                            time.sleep(delay)
+                            continue
                     failures.append(f'{issue["id"]}: {error}')
+                    break
 
         if answer is None:
             continue
+        label = normalize_label(answer.get('label'))
+        cache[issue_id] = label
+        cache_path.write_text(json.dumps(cache, indent=2, sort_keys=True), encoding='utf-8')
         expected.append(issue['label'])
-        predicted.append(normalize_label(answer.get('label')))
+        predicted.append(label)
 
     if failures:
         print('The model call failed for these issues:', file=sys.stderr)

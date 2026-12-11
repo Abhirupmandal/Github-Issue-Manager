@@ -26,7 +26,19 @@ AI suggestions are estimates. Review the issue and proposed label before applyin
 `eval/issues.jsonl` holds 50 hand-labeled issues. Each issue has one label from a fixed set: `bug`, `enhancement`, `documentation`, `question`, and `security`. The script `eval/run_eval.py` sends the same prompt that the app uses and compares the returned label with the hand label.
 
 <!-- EVAL:START -->
-Not measured yet. This checkout has no `GEMINI_API_KEY`, so there are no numbers. Run the command below to fill this table.
+Measured on 2026-12-11 with `gemini-3.5-flash-lite` on 50 hand-labeled issues.
+
+| Label | Support | Precision | Recall |
+|---|---|---|---|
+| bug | 16 | 1.00 | 1.00 |
+| enhancement | 13 | 1.00 | 1.00 |
+| documentation | 9 | 0.90 | 1.00 |
+| question | 8 | 1.00 | 0.75 |
+| security | 4 | 0.80 | 1.00 |
+| **Micro average** | 50 | 0.96 | 0.96 |
+| **Macro average** | | 0.94 | 0.95 |
+
+Accuracy: 0.96.
 <!-- EVAL:END -->
 
 Run this from the repository root:
