@@ -1,44 +1,61 @@
-# 📊 Portfolio Case Study: IssueAgent AI
+# IssueAgent: System Design Notes
 
-## 📝 Problem Statement
-Open-source maintainers and large engineering teams are often overwhelmed by "issue fatigue." Triage — the process of reading, labeling, prioritizing, and assigning new issues — is a repetitive manual task that delays actual development work.
+## Problem
 
-## 💡 Solution
-IssueAgent is an **Autonomous GitHub Management System** that acts as a bridge between GitHub repositories and the Gemini Flash Lite model. It handles the "administrative overhead" of issue management, allowing developers to focus strictly on code.
+Open-source maintainers and engineering teams spend a large part of each week on issue triage. Reading, labeling, prioritizing, and assigning issues is repetitive work. It delays the work that matters: writing and reviewing code.
 
-## 🛠️ Tech Stack
-- **AI**: Gemini Flash Lite (`gemini-flash-lite-latest`, via the Google Generative AI SDK)
-- **Frontend**: React, Vite, Framer Motion (for high-fidelity animations)
-- **Backend**: Python Flask, SQLAlchemy
-- **Database**: SQLite via SQLAlchemy
-- **Auth**: GitHub OAuth 2.0
-- **API**: GitHub REST API v3
+## Solution
 
-## 🧩 Architecture Diagram
+IssueAgent is a maintainer workspace for GitHub issue triage and repository security findings. It connects GitHub repositories to Gemini Flash Lite and keeps a human in control of every change.
+
+The system covers four jobs:
+
+- Summarize an issue and suggest a label, priority, and next action.
+- Hold suggestions in a review queue until a person approves them.
+- Show open security findings from GitHub with links to the source evidence.
+- Record every action in an audit log, with an undo path for closed issues.
+
+## Architecture
+
 ```mermaid
 graph TD
-    User((User)) -->|OAuth Login| React[React Frontend]
-    React -->|Natural Language| Flask[Flask Backend]
-    Flask -->|Contextual Data| Gemini[Gemini Flash Lite]
-    Gemini -->|Action Plan| Flask
-    Flask -->|Execute| GitHubAPI[GitHub REST API]
-    Flask -->|Persist| SQLite[(SQLite Database)]
-    GitHubAPI -->|Live Sync| React
+    User((User)) -->|OAuth login| React[React frontend]
+    React -->|Cookie session| Flask[Flask backend]
+    Flask -->|Issue context| Gemini[Gemini Flash Lite]
+    Gemini -->|Label, priority, rationale| Flask
+    Flask -->|Approved action| GitHubAPI[GitHub REST API]
+    Flask -->|Persist| SQLite[(SQLite database)]
+    GitHubAPI -->|Live data| React
 ```
 
-## 🧠 Challenges Solved
-1.  **AI Hallucination Control**: Implemented strict JSON schema parsing for Gemini responses to ensure AI-generated "action plans" could be programmatically executed without errors.
-2.  **State Management**: Synchronizing real-time GitHub issue states with local database caching to minimize API rate-limiting while maintaining a fast UI.
-3.  **Auditability**: Designed a robust "Undo" system by logging the inverse of every GitHub action, allowing users to safely experiment with AI automation.
+- **Frontend**: React 18, Vite, Framer Motion, Tailwind CSS.
+- **Backend**: Flask, SQLAlchemy, GitHub OAuth, Flask-SocketIO.
+- **AI**: Gemini Flash Lite for analysis and chat. `gemini-embedding-001` for similar-issue search.
+- **Storage**: SQLite. Embeddings sit in a local file and are ranked with NumPy cosine similarity.
 
-## 📈 Learnings
-- **Prompt Engineering**: Refined prompts to handle bulk issue data efficiently within the Gemini context window.
-- **OAuth Complexity**: Managed secure token exchange and persistence for a seamless single-sign-on experience.
-- **UX for AI**: Built a chat interface that provides "Explainable AI" — showing the user the agent's plan before execution.
+## Design decisions
 
-## 💼 Resume Bullet
-> "Developed an AI-powered GitHub Issues Manager Agent using React, Tailwind CSS, Flask, SQLite, GitHub OAuth, and Gemini Flash Lite to automatically analyze, prioritize, label, assign, and manage repository issues through natural language commands."
+**Human review before action.** The model returns a label and a rationale. The backend does not apply the label until a person approves it. Each approval is written to the audit log with the reviewer and the reason.
 
----
+**Strict JSON from the model.** Every AI response is parsed against a fixed schema. A response that fails the schema returns an error. The backend never executes free text.
 
-[View Project Repository](https://github.com/Abhirupmandal/Github-Issue-Manager)
+**No secrets in the browser.** GitHub tokens stay on the server, encrypted with a Fernet key. The browser holds only an application session cookie, which is `HttpOnly`, `SameSite=Strict`, and `Secure` in production. Writes also require a CSRF token.
+
+**Security findings are read-only.** The Security Center shows Dependabot, code scanning, and secret scanning alerts. It never dismisses an alert. It hides secret values and links to GitHub as the source of truth.
+
+**Separate caches per user.** Analyses and monitored repositories are scoped to one user. Two users can watch the same repository without seeing each other's state.
+
+## Limits
+
+- Only SQLite is tested. `DATABASE_URL` accepts other SQLAlchemy URLs, but nothing else is covered.
+- Analysis covers the first 30 open issues returned by the GitHub API.
+- Label suggestions are estimates. They are not a measured accuracy result.
+- The triage queue reads up to 20 monitored repositories per refresh.
+- GitHub alert visibility depends on repository settings and account permissions.
+
+## Operations
+
+- Set `FLASK_ENV=production` so cookies are HTTPS-only and security headers are on.
+- Set `TOKEN_ENCRYPTION_KEY` and `SECRET_KEY` from the environment. The app refuses to start in production without them.
+- Run `alembic upgrade head` from the repository root after an upgrade that adds a migration.
+- Set `ALLOWED_ORIGINS` to the frontend origin. The backend rejects other origins.

@@ -1,6 +1,7 @@
 services:
   web:
     build: .
+    working_dir: /app/backend
     # Replaces the production CMD. Dev server with Socket.IO support.
     command: ["python", "app.py"]
     environment:
@@ -10,8 +11,8 @@ services:
       # Dev-only values. Do not use these in production.
       SECRET_KEY: dev-secret-key-change-me
       TOKEN_ENCRYPTION_KEY: xcr3uYd45OTrCJ66sG7ko-_HEV4OVJNX_Zz5aVdwOZA=
-      DATABASE_URL: sqlite:////app/instance/issue_agent.db
+      DATABASE_URL: sqlite:////app/backend/instance/issue_agent.db
     volumes:
-      - ./backend:/app
+      - ./backend:/app/backend
     ports:
       - "5000:5000"

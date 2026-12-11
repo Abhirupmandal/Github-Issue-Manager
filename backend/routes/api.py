@@ -6,12 +6,15 @@ import json
 from google import genai
 import re
 from datetime import datetime, timedelta, timezone
+from sqlalchemy.exc import IntegrityError
 from backend.extensions import db
 from backend.models import User, Repository, IssueAnalysis, Settings, ActivityLog, ChatMessage, SecurityCase, AuthEvent
 from backend.services.vector_service import vector_service
+from backend.services.issue_analysis import build_analysis_prompt, parse_analysis
 from backend.services.pr_service import pr_service
 from backend.realtime import emit_to_user
 from backend.services.auth_service import get_current_user, require_csrf
+from backend.services.github_client import fetch_pages, github_request
 from backend.services.rate_limit import ai_limiter
 
 api_bp = Blueprint('api', __name__)
@@ -41,21 +44,18 @@ def require_login():
 @api_bp.route('/repos')
 def get_repos():
     user = g.user
-        
-    if user.access_token.startswith('local_'):
 
+    if user.access_token.startswith('local_'):
         return jsonify([])
 
-    github_url = "https://api.github.com/user/repos?sort=updated&per_page=100"
-    response = requests.get(
-        github_url,
-        headers={"Authorization": f"token {user.access_token}"}
+    headers = {"Authorization": f"token {user.access_token}"}
+    repos, error_response = fetch_pages(
+        'https://api.github.com/user/repos',
+        headers,
+        params={'sort': 'updated', 'per_page': 100},
     )
-    
-    if response.status_code != 200:
-        return jsonify({'error': 'Failed to fetch repositories from GitHub'}), response.status_code
-        
-    repos = response.json()
+    if error_response is not None:
+        return jsonify({'error': 'Failed to fetch repositories from GitHub'}), error_response.status_code
     return jsonify(repos)
 
 @api_bp.route('/security/alerts')
@@ -90,11 +90,11 @@ def get_security_alerts():
             continue
 
         try:
-            response = requests.get(
+            response = github_request(
+                'GET',
                 f'https://api.github.com/repos/{full_name}/{source_paths[source]}',
                 headers=headers,
                 params={'state': 'open', 'per_page': 100},
-                timeout=15
             )
         except requests.RequestException:
             current_app.logger.exception('Security alert fetch failed for %s', full_name)
@@ -256,14 +256,14 @@ def security_cases():
         return jsonify({'case': serialize_security_case(existing), 'existing': True}), 200
 
     try:
-        upstream = requests.get(
+        upstream = github_request(
+            'GET',
             f'https://api.github.com/repos/{full_name}/{source_paths[source]}/{alert_number}',
             headers={
                 'Authorization': f'token {user.access_token}',
                 'Accept': 'application/vnd.github+json',
                 'X-GitHub-Api-Version': '2022-11-28'
             },
-            timeout=15
         )
     except requests.RequestException:
         current_app.logger.exception('Could not validate security case finding %s', finding_id)
@@ -380,10 +380,10 @@ def related_security_work(case_id):
         if number < 1 or user.access_token.startswith('local_'):
             return jsonify({'error': 'Connect GitHub and provide a positive work item number.'}), 400
         try:
-            response = requests.get(
+            response = github_request(
+                'GET',
                 f'https://api.github.com/repos/{case.repository}/issues/{number}',
                 headers={'Authorization': f'token {user.access_token}', 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
-                timeout=15
             )
         except requests.RequestException:
             current_app.logger.exception('Could not verify linked work item for case %s', case.id)
@@ -406,10 +406,11 @@ def related_security_work(case_id):
     if user.access_token.startswith('local_'):
         return jsonify({'error': 'Connect GitHub to find related work items.'}), 403
     try:
-        response = requests.get(
+        response = github_request(
+            'GET',
             f'https://api.github.com/repos/{case.repository}/issues',
             headers={'Authorization': f'token {user.access_token}', 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
-            params={'state': 'open', 'per_page': 100, 'sort': 'updated', 'direction': 'desc'}, timeout=15
+            params={'state': 'open', 'per_page': 100, 'sort': 'updated', 'direction': 'desc'},
         )
     except requests.RequestException:
         current_app.logger.exception('Could not find related work for case %s', case.id)
@@ -441,48 +442,64 @@ def related_security_work(case_id):
 @api_bp.route('/repos/select', methods=['POST'])
 def select_repos():
     user = g.user
-        
-    data = request.json
-    repo_ids = data.get('repo_ids', [])
-    
-    for repo_id in repo_ids:
 
-        repo_exists = Repository.query.filter_by(github_repo_id=str(repo_id), user_id=user.id).first()
+    data = request.get_json(silent=True) or {}
+    repo_ids = data.get('repo_ids', [])
+    if not isinstance(repo_ids, list):
+        return jsonify({'error': 'repo_ids must be a list'}), 400
+
+    added = 0
+    for repo_id in repo_ids:
+        repo_id = str(repo_id)
+
+        repo_exists = Repository.query.filter_by(github_repo_id=repo_id, user_id=user.id).first()
         if repo_exists:
             continue
-            
-        res = requests.get(
-            f"https://api.github.com/repositories/{repo_id}",
-            headers={"Authorization": f"token {user.access_token}"}
-        )
-        
-        if res.ok:
-            repo_data = res.json()
-            new_repo = Repository(
-                user_id=user.id,
-                github_repo_id=str(repo_id),
-                name=repo_data['name'],
-                full_name=repo_data['full_name'],
-                description=repo_data.get('description'),
-                is_monitored=True
-            )
-            db.session.add(new_repo)
-            
-    try:
-        db.session.commit()
 
-        log = ActivityLog(
+        try:
+            res = github_request(
+                'GET',
+                f"https://api.github.com/repositories/{repo_id}",
+                headers={"Authorization": f"token {user.access_token}"},
+            )
+        except requests.RequestException:
+            current_app.logger.exception('Could not fetch repository %s', repo_id)
+            continue
+
+        if not res.ok:
+            continue
+
+        repo_data = res.json()
+        db.session.add(Repository(
+            user_id=user.id,
+            github_repo_id=repo_id,
+            name=repo_data['name'],
+            full_name=repo_data['full_name'],
+            description=repo_data.get('description'),
+            is_monitored=True
+        ))
+        try:
+            db.session.commit()
+            added += 1
+        except IntegrityError:
+            # Another request added this repository for the same user first.
+            db.session.rollback()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception('Could not monitor repository %s', repo_id)
+
+    try:
+        db.session.add(ActivityLog(
             user_id=user.id,
             action_type='system',
-            details=f"Started monitoring {len(repo_ids)} repositories"
-        )
-        db.session.add(log)
+            details=f"Started monitoring {added} repositories"
+        ))
         db.session.commit()
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({'error': str(e)}), 500
-            
-    return jsonify({'status': 'success', 'message': f'Now monitoring {len(repo_ids)} repositories'})
+        current_app.logger.exception('Could not record repository selection')
+
+    return jsonify({'status': 'success', 'added': added, 'message': f'Now monitoring {added} repositories'})
 
 @api_bp.route('/issues')
 def get_issues():
@@ -491,27 +508,39 @@ def get_issues():
     state = request.args.get('state', 'all')
     sort = request.args.get('sort', 'updated')
     direction = request.args.get('direction', 'desc')
-    page = request.args.get('page', 1)
-    per_page = request.args.get('per_page', 30)
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        per_page = min(100, max(1, int(request.args.get('per_page', 30))))
+    except (TypeError, ValueError):
+        per_page = 30
     if user.access_token.startswith('local_'):
         return jsonify([])
-        
+
     monitored_repos = Repository.query.filter_by(user_id=user.id, is_monitored=True).all()
-    
+    headers = {"Authorization": f"token {user.access_token}"}
+
     if monitored_repos:
         repo_query = "+".join([f"repo:{r.full_name}" for r in monitored_repos[:20]])
-        github_url = f"https://api.github.com/search/issues?q={repo_query}+is:issue+state:{state}&sort={sort}&order={direction}&page={page}&per_page={per_page}"
+        response = github_request(
+            'GET',
+            'https://api.github.com/search/issues',
+            headers=headers,
+            params={'q': f'{repo_query}+is:issue+state:{state}', 'sort': sort, 'order': direction, 'page': page, 'per_page': per_page},
+        )
     else:
-        github_url = f"https://api.github.com/issues?filter=all&state={state}&sort={sort}&direction={direction}&page={page}&per_page={per_page}"
-        
-    response = requests.get(
-        github_url,
-        headers={"Authorization": f"token {user.access_token}"}
-    )
-    
+        response = github_request(
+            'GET',
+            'https://api.github.com/issues',
+            headers=headers,
+            params={'filter': 'all', 'state': state, 'sort': sort, 'direction': direction, 'page': page, 'per_page': per_page},
+        )
+
     if response.status_code != 200:
         return jsonify({'error': 'Failed to fetch issues from GitHub'}), response.status_code
-        
+
     data = response.json()
     issues = data.get('items', data) if isinstance(data, dict) else data
     return jsonify(issues)
@@ -520,12 +549,12 @@ def get_issues():
 def get_issue_detail(owner, repo, number):
     user = g.user
         
-    github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}"
-    response = requests.get(
-        github_url,
-        headers={"Authorization": f"token {user.access_token}"}
+    response = github_request(
+        'GET',
+        f"https://api.github.com/repos/{owner}/{repo}/issues/{number}",
+        headers={"Authorization": f"token {user.access_token}"},
     )
-    
+
     if response.status_code != 200:
         return jsonify({'error': 'Failed to fetch issue details'}), response.status_code
         
@@ -546,7 +575,8 @@ def analyze_issue():
         return jsonify({'error': 'Missing issue number or repo name'}), 400
         
     analysis = IssueAnalysis.query.filter_by(
-        issue_number=issue_number, 
+        user_id=user.id,
+        issue_number=issue_number,
         repo_full_name=repo_full_name
     ).first()
     
@@ -569,25 +599,14 @@ def analyze_issue():
         
     try:
         client = genai.Client(api_key=current_app.config['GEMINI_API_KEY'])
-        
-        prompt = f"""Analyze the following GitHub issue and provide a summary, suggested label, priority (low, medium, high), confidence (integer 0-100), a concise evidence-based rationale, and a suggested next action.
-        
-        Title: {title}
-        Body: {body}
-        
-        Return the result in JSON format ONLY, with keys: summary, label, priority, confidence, rationale, suggested_action. Keep labels short, use an existing conventional GitHub label when appropriate, and never recommend closing an issue based only on uncertainty.
-        Do not include any other text or formatting like markdown code blocks."""
-        
-        response = client.models.generate_content(model=current_app.config["GEMINI_MODEL"], contents=prompt)
-        content = response.text
-        
-        if "```json" in content:
-            content = content.split("```json")[1].split("```")[0].strip()
-        elif "{" in content:
-            content = content[content.find("{"):content.rfind("}")+1]
-            
+
+        response = client.models.generate_content(
+            model=current_app.config["GEMINI_MODEL"],
+            contents=build_analysis_prompt(title, body)
+        )
+
         try:
-            result = json.loads(content)
+            result = parse_analysis(response.text)
         except json.JSONDecodeError:
             return jsonify({'error': 'AI returned malformed JSON'}), 500
         
@@ -598,6 +617,7 @@ def analyze_issue():
         result['confidence'] = confidence
 
         new_analysis = IssueAnalysis(
+            user_id=user.id,
             issue_number=issue_number,
             repo_full_name=repo_full_name,
             summary=json.dumps({
@@ -641,7 +661,8 @@ def apply_triage_label(owner, repo, number):
     if not label or len(label) > 50:
         return jsonify({'error': 'A label between 1 and 50 characters is required'}), 400
 
-    response = requests.post(
+    response = github_request(
+        'POST',
         f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/labels",
         headers={"Authorization": f"token {user.access_token}"},
         json={"labels": [label]}
@@ -669,9 +690,9 @@ def add_label(owner, repo, number):
     user = g.user
         
     labels = request.json.get('labels', [])
-    github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/labels"
-    response = requests.post(
-        github_url,
+    response = github_request(
+        'POST',
+        f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/labels",
         headers={"Authorization": f"token {user.access_token}"},
         json={"labels": labels}
     )
@@ -683,9 +704,9 @@ def assign_user(owner, repo, number):
     user = g.user
         
     assignees = request.json.get('assignees', [])
-    github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/assignees"
-    response = requests.post(
-        github_url,
+    response = github_request(
+        'POST',
+        f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/assignees",
         headers={"Authorization": f"token {user.access_token}"},
         json={"assignees": assignees}
     )
@@ -697,9 +718,9 @@ def add_comment(owner, repo, number):
     user = g.user
         
     body = request.json.get('body')
-    github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/comments"
-    response = requests.post(
-        github_url,
+    response = github_request(
+        'POST',
+        f"https://api.github.com/repos/{owner}/{repo}/issues/{number}/comments",
         headers={"Authorization": f"token {user.access_token}"},
         json={"body": body}
     )
@@ -710,9 +731,9 @@ def add_comment(owner, repo, number):
 def close_issue(owner, repo, number):
     user = g.user
         
-    github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}"
-    response = requests.patch(
-        github_url,
+    response = github_request(
+        'PATCH',
+        f"https://api.github.com/repos/{owner}/{repo}/issues/{number}",
         headers={"Authorization": f"token {user.access_token}"},
         json={"state": "closed"}
     )
@@ -846,7 +867,8 @@ def chat_command():
     issues = []
     if not user.access_token.startswith('local_'):
         github_url = "https://api.github.com/issues?filter=all&state=open&per_page=50"
-        issues_resp = requests.get(
+        issues_resp = github_request(
+            'GET',
             github_url,
             headers={"Authorization": f"token {user.access_token}"}
         )
@@ -942,18 +964,18 @@ def chat_command():
                 if action_type == 'label':
                     label = action_req.get('label')
                     gh_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{issue_num}/labels"
-                    resp = requests.post(gh_url, headers=headers, json={"labels": [label] if isinstance(label, str) else label})
+                    resp = github_request('POST', gh_url, headers=headers, json={"labels": [label] if isinstance(label, str) else label})
                     success = resp.status_code in [200, 201]
                 
                 elif action_type == 'comment':
                     body = action_req.get('content')
                     gh_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{issue_num}/comments"
-                    resp = requests.post(gh_url, headers=headers, json={"body": body})
+                    resp = github_request('POST', gh_url, headers=headers, json={"body": body})
                     success = resp.status_code == 201
                 
                 elif action_type == 'close':
                     gh_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{issue_num}"
-                    resp = requests.patch(gh_url, headers=headers, json={"state": "closed"})
+                    resp = github_request('PATCH', gh_url, headers=headers, json={"state": "closed"})
                     success = resp.status_code == 200
                 
                 if success:
@@ -1012,7 +1034,7 @@ def get_activity():
     if not user.access_token.startswith('local_'):
         try:
             gh_url = f"https://api.github.com/users/{user.username}/events/public?per_page=30"
-            res = requests.get(gh_url, headers={"Authorization": f"token {user.access_token}"})
+            res = github_request('GET', gh_url, headers={"Authorization": f"token {user.access_token}"})
             if res.ok:
                 for ev in res.json():
                     github_events.append({
@@ -1044,7 +1066,7 @@ def undo_action(log_id):
             owner, repo = log.repo_name.split('/')
             if log.action_type == 'close':
                 github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{log.issue_number}"
-                requests.patch(github_url, headers={"Authorization": f"token {user.access_token}"}, json={"state": "open"})
+                github_request('PATCH', github_url, headers={"Authorization": f"token {user.access_token}"}, json={"state": "open"})
             elif log.action_type == 'comment':
 
                 pass
@@ -1124,7 +1146,8 @@ def get_heatmap_data():
                 
             headers = {"Authorization": f"token {user.access_token}"}
             
-            res = requests.post(
+            res = github_request(
+                'POST',
                 'https://api.github.com/graphql',
                 json={'query': query, 'variables': variables},
                 headers=headers
@@ -1176,16 +1199,16 @@ def get_stats():
 
             repo_query = "+".join([f"repo:{r.full_name}" for r in monitored_repos[:15]])
             search_url = f"https://api.github.com/search/issues?q={repo_query}+is:issue+state:open&per_page=100"
-            resp = requests.get(search_url, headers={"Authorization": f"token {user.access_token}"})
+            resp = github_request('GET', search_url, headers={"Authorization": f"token {user.access_token}"})
             issues = resp.json().get('items', []) if resp.status_code == 200 else []
         else:
 
             search_url = f"https://api.github.com/search/issues?q=author:{user.username}+is:issue+state:open&per_page=100"
-            resp = requests.get(search_url, headers={"Authorization": f"token {user.access_token}"})
+            resp = github_request('GET', search_url, headers={"Authorization": f"token {user.access_token}"})
             issues = resp.json().get('items', []) if resp.status_code == 200 else []
 
         if repos_count == 0:
-            repo_resp = requests.get("https://api.github.com/user/repos?per_page=1", headers={"Authorization": f"token {user.access_token}"})
+            repo_resp = github_request('GET', "https://api.github.com/user/repos?per_page=1", headers={"Authorization": f"token {user.access_token}"})
             if repo_resp.status_code == 200:
                 link = repo_resp.headers.get('Link', '')
                 if 'rel="last"' in link:
@@ -1213,7 +1236,7 @@ def get_stats():
         try:
             today_str = (datetime.now(timezone.utc) - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
             closed_url = f"https://api.github.com/search/issues?q=author:{user.username}+is:issue+state:closed+closed:>{today_str}&per_page=20"
-            closed_resp = requests.get(closed_url, headers={"Authorization": f"token {user.access_token}"})
+            closed_resp = github_request('GET', closed_url, headers={"Authorization": f"token {user.access_token}"})
             if closed_resp.status_code == 200:
                 closed_today = closed_resp.json().get('total_count', 0)
         except Exception as e:
@@ -1242,7 +1265,8 @@ def get_orgs():
     if user.access_token.startswith('local_'):
         return jsonify([])
 
-    res = requests.get(
+    res = github_request(
+        'GET',
         "https://api.github.com/user/orgs",
         headers={"Authorization": f"token {user.access_token}"}
     )
@@ -1272,7 +1296,7 @@ def get_org_stats(org):
 
     headers = {"Authorization": f"token {user.access_token}"}
     
-    repos_res = requests.get(f"https://api.github.com/orgs/{org}/repos?per_page=100", headers=headers)
+    repos_res = github_request('GET', f"https://api.github.com/orgs/{org}/repos?per_page=100", headers=headers)
     if not repos_res.ok:
         return jsonify({'error': 'Failed to fetch org repos'}), repos_res.status_code
         
@@ -1331,7 +1355,7 @@ def get_repo_prs(repo_name):
     url = f"https://api.github.com/repos/{repo_name}/pulls?state=open"
     
     try:
-        res = requests.get(url, headers=headers)
+        res = github_request('GET', url, headers=headers)
         return jsonify(res.json())
     except Exception as e:
         return jsonify({'error': str(e)}), 500

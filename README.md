@@ -21,13 +21,30 @@ The triage inbox works across the first 30 open issues returned by the API. Anal
 
 AI suggestions are estimates. Review the issue and proposed label before applying a change.
 
+## Label accuracy
+
+`eval/issues.jsonl` holds 50 hand-labeled issues. Each issue has one label from a fixed set: `bug`, `enhancement`, `documentation`, `question`, and `security`. The script `eval/run_eval.py` sends the same prompt that the app uses and compares the returned label with the hand label.
+
+<!-- EVAL:START -->
+Not measured yet. This checkout has no `GEMINI_API_KEY`, so there are no numbers. Run the command below to fill this table.
+<!-- EVAL:END -->
+
+Run this from the repository root:
+
+```bash
+export GEMINI_API_KEY=...
+python eval/run_eval.py --update-readme
+```
+
+The result depends on the model version. Run the script again after you change the prompt or the model. A single label per issue makes micro precision and recall equal to accuracy. Read the per-label rows and the macro average for the useful picture.
+
 ## Security Center
 
 The Security Center reads open Dependabot, code-scanning, and secret-scanning alerts from up to 20 monitored repositories per source refresh and shows up to 100 alerts per repository. It displays GitHub-provided severity, advisory identifiers, affected package/version information, code locations, and patch guidance when available. Secret scanning results intentionally exclude the secret value. Alert details link back to GitHub as the source of truth. IssueAgent reports when results are permission-limited or paginated; it does not dismiss alerts or apply fixes.
 
 An open finding can be promoted to a persistent security case after the backend verifies it is still open in GitHub. Cases are scoped to the signed-in user and can be marked new, investigating, accepted, or resolved. Status changes are recorded in the Activity Log; resolving a case is an analyst decision and does not dismiss the GitHub alert.
 
-For each case, IssueAgent can inspect up to 100 recently updated open issues and pull requests in the same monitored repository and suggest possible links from title-term overlap. Matching terms are shown as evidence, but suggestions are not proof. A human must confirm a link, and the backend rechecks the selected item with GitHub before saving it. If you already have a database from an earlier version, run `python -m backend.migrate_db` from the repository root to add the optional linked-work-item fields before using this feature.
+For each case, IssueAgent can inspect up to 100 recently updated open issues and pull requests in the same monitored repository and suggest possible links from title-term overlap. Matching terms are shown as evidence, but suggestions are not proof. A human must confirm a link, and the backend rechecks the selected item with GitHub before saving it. If you already have a database from an earlier version, run `alembic upgrade head` from the repository root to add the optional linked-work-item fields before using this feature.
 
 GitHub alert visibility depends on repository configuration and account access. The OAuth authorization requests `security_events`; if GitHub reports that access is missing, reconnect the account after updating the OAuth app authorization. Repositories where alerts are unavailable are reported individually rather than presented as clean.
 
@@ -80,7 +97,15 @@ Copy `.env.example` to `.env` and fill in the values. Key backend variables:
 - `TRUST_PROXY`: Set to `1`/`true` when one reverse proxy sits in front of the backend. The login limit then uses the client address from `X-Forwarded-For` instead of the proxy address. Leave it off when clients reach the backend directly, or a client can fake its address.
 - `FLASK_ENV`: Set to `production` to enable secure (HTTPS-only) cookies. If it is unset or not `production`, the `ia_token` cookie is **not** Secure and can travel over HTTP. Use a non-production value only for local development, and always set `FLASK_ENV=production` on a deployed server.
 
-### 2. Run the Application
+### 2. Prepare the Database
+Run this from the repository root. It creates the schema, or upgrades one from an earlier version:
+```bash
+alembic upgrade head
+```
+
+Run it again after you pull a release that adds a migration. `DATABASE_URL` is read from the environment, so the command uses the same database as the app.
+
+### 3. Run the Application
 From `backend/`:
 ```bash
 python app.py
@@ -91,7 +116,7 @@ From the repository root:
 npm run dev
 ```
 
-### 3. Run the Tests
+### 4. Run the Tests
 From the repository root (so that `backend` is importable):
 ```bash
 python -m pytest backend/tests

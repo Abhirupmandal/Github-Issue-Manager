@@ -26,6 +26,9 @@ This guide outlines the steps to deploy the application to production.
    - `TRUST_PROXY`: **Set to `1` on Render.** Render puts its own proxy in front of the service. Without this value, every request looks like it comes from the proxy address, so ten failed logins block all users for 15 minutes. Set it only when one proxy sits in front of the backend; leave it unset when clients reach the backend directly, or a client can fake its address.
    - `FLASK_ENV`: Set to `production` on a deployed server. This marks the `ia_token` cookie Secure, so browsers send it only over HTTPS. If it is unset or not `production`, the cookie is **not** Secure and can travel over HTTP. Use a non-production value only for local development.
 
+### Database migrations
+Run `alembic upgrade head` from the repository root before the new release starts. On Render, put it in the **Build Command**: `pip install -r backend/requirements.txt && alembic upgrade head`. The command reads `DATABASE_URL`, so it upgrades the live database.
+
 Notes: with `FLASK_ENV=production`, the backend refuses to start if `SECRET_KEY` or `TOKEN_ENCRYPTION_KEY` is missing, so GitHub sign-in cannot fail later with a 500. CORS allows only `FRONTEND_URL` (or `ALLOWED_ORIGINS`) by default; debug mode and the Werkzeug debugger are off by default; the server binds to `127.0.0.1` unless `FLASK_HOST` is set. A production deploy without `FLASK_ENV=production` will issue non-Secure cookies. Render always sits behind its own proxy, so set `TRUST_PROXY=1` there, or the login rate limit counts every user under one address.
 
 ## 2. Frontend (Vercel)

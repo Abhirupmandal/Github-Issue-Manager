@@ -34,7 +34,8 @@ class User(db.Model):
 
 class Repository(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    github_repo_id = db.Column(db.String(100), unique=True, nullable=False)
+    # One row per user: two users may monitor the same repository.
+    github_repo_id = db.Column(db.String(100), nullable=False)
     name = db.Column(db.String(100), nullable=False)
     full_name = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text)
@@ -43,8 +44,14 @@ class Repository(db.Model):
     is_monitored = db.Column(db.Boolean, default=False)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
 
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'github_repo_id', name='uq_repository_user_github_id'),
+    )
+
 class IssueAnalysis(db.Model):
     id = db.Column(db.Integer, primary_key=True)
+    # The cache belongs to one user, so one user's analysis never answers another user's request.
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     issue_number = db.Column(db.Integer, nullable=False)
     repo_full_name = db.Column(db.String(200), nullable=False)
     summary = db.Column(db.Text)
@@ -53,6 +60,10 @@ class IssueAnalysis(db.Model):
     suggested_action = db.Column(db.Text)
     ai_score = db.Column(db.Integer)
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'repo_full_name', 'issue_number', name='uq_issue_analysis_user_issue'),
+    )
 
 class ActivityLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)

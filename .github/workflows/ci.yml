@@ -37,10 +37,27 @@ jobs:
         # No `|| true`: a known vulnerability fails the job and blocks the PR.
         run: pip-audit --strict -r requirements.txt
 
+      - name: Validate OpenAPI spec
+        working-directory: .
+        run: |
+          pip install openapi-spec-validator
+          python -c "from openapi_spec_validator import validate; import yaml; validate(yaml.safe_load(open('openapi.yaml'))); print('openapi.yaml is valid')"
+
       - name: Run tests
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m pytest tests -q --tb=short
+
+      - name: Check database migrations
+        working-directory: .
+        env:
+          DATABASE_URL: sqlite:///ci_check.db
+          SECRET_KEY: ci-secret
+          TOKEN_ENCRYPTION_KEY: xcr3uYd45OTrCJ66sG7ko-_HEV4OVJNX_Zz5aVdwOZA=
+        run: |
+          alembic upgrade head
+          alembic check
+          rm -f ci_check.db
 
   docker:
     needs: backend

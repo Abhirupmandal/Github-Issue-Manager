@@ -2,8 +2,9 @@ import json
 import os
 import uuid
 
-from flask import Flask, redirect
+from flask import Flask, redirect, request
 from flask_cors import CORS
+from sqlalchemy import inspect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from backend.extensions import db, socketio
@@ -131,8 +132,8 @@ def create_app(config_class=Config):
     # Redirect HTTP to HTTPS in production.
     if app.config.get('IS_PRODUCTION'):
         @app.before_request
-        def https_redirect(request):
-            if not request.url.startswith('https://') and not request.path.startswith('/auth/health'):
+        def https_redirect():
+            if not request.url.startswith('https://') and not request.path.startswith('/health'):
                 url = request.url.replace('http://', 'https://', 1)
                 code = 302
                 return redirect(url, code=code)
@@ -144,9 +145,11 @@ def create_app(config_class=Config):
 
 
     with app.app_context():
-        db.create_all()
+        if app.config.get('AUTO_CREATE_SCHEMA'):
+            db.create_all()
         # Replace plain tokens left by older versions, once a key is set.
-        if app.config.get('TOKEN_ENCRYPTION_KEY'):
+        # Skip when the user table is missing, for example before a migration.
+        if app.config.get('TOKEN_ENCRYPTION_KEY') and inspect(db.engine).has_table('user'):
             encrypt_plaintext_tokens()
 
     return app

@@ -1,0 +1,50 @@
+{"id": "eval-001", "title": "App crashes when opening Settings", "body": "After the latest update, tapping Settings closes the app on Android 14. No error message appears.", "label": "bug"}
+{"id": "eval-002", "title": "Login form accepts an empty email", "body": "The login page submits with the email field empty and shows a success page. It should show a validation message.", "label": "bug"}
+{"id": "eval-003", "title": "CSV export writes the wrong date format", "body": "Exported dates use MM/DD/YYYY even when the account locale is en-GB. The preview shows DD/MM/YYYY.", "label": "bug"}
+{"id": "eval-004", "title": "Sidebar loses scroll position after a refresh", "body": "The repository list jumps back to the top on every reload. It should keep the current position.", "label": "bug"}
+{"id": "eval-005", "title": "Dark theme resets on every reload", "body": "The theme choice is not saved. Each reload returns to the light theme.", "label": "bug"}
+{"id": "eval-006", "title": "Search returns duplicate rows", "body": "Searching for invoice lists the same record twice when the record has two tags.", "label": "bug"}
+{"id": "eval-007", "title": "Upload fails for files over 10 MB", "body": "The progress bar stops at 100 percent and then shows a network error. Smaller files work.", "label": "bug"}
+{"id": "eval-008", "title": "Notification badge never clears", "body": "Reading all notifications leaves the red badge at 3 until the page is reloaded twice.", "label": "bug"}
+{"id": "eval-009", "title": "Time zone is wrong in the activity log", "body": "Events show UTC instead of the local time of the signed-in user.", "label": "bug"}
+{"id": "eval-010", "title": "Modal stays open after pressing Escape", "body": "The confirm dialog only closes with the mouse. Escape does nothing.", "label": "bug"}
+{"id": "eval-011", "title": "API returns 500 when the repo name has a dot", "body": "Repositories such as owner/my.repo fail with status 500. The same call works without the dot.", "label": "bug"}
+{"id": "eval-012", "title": "Chart shows negative values for zero data", "body": "A day with no activity renders as minus one on the bar chart.", "label": "bug"}
+{"id": "eval-013", "title": "Password reset link expires in two minutes", "body": "The email says the link is valid for 24 hours, but it fails after two minutes.", "label": "bug"}
+{"id": "eval-014", "title": "Copy button copies the wrong issue number", "body": "Clicking copy on issue 42 puts 41 on the clipboard.", "label": "bug"}
+{"id": "eval-015", "title": "Mobile menu overlaps the footer", "body": "On screens under 400 px wide, the open menu covers the footer links and they cannot be tapped.", "label": "bug"}
+{"id": "eval-016", "title": "GitHub sync stops after 20 repositories", "body": "The 21st repository is added to the list but never appears in the dashboard.", "label": "bug"}
+{"id": "eval-017", "title": "Add a filter for issues with no labels", "body": "We triage by hand and need a quick way to find unlabeled issues.", "label": "enhancement"}
+{"id": "eval-018", "title": "Support GitLab as a second provider", "body": "Our team runs half its projects on GitLab. A GitLab connection would let us use one tool.", "label": "enhancement"}
+{"id": "eval-019", "title": "Add keyboard shortcuts for next and previous issue", "body": "Triage would be much faster if J and K moved between issues in the inbox.", "label": "enhancement"}
+{"id": "eval-020", "title": "Export the activity log as CSV", "body": "We want to load the audit trail into a spreadsheet at the end of each month.", "label": "enhancement"}
+{"id": "eval-021", "title": "Show the issue author avatar in the list", "body": "A small avatar would make it easier to scan reports from the same person.", "label": "enhancement"}
+{"id": "eval-022", "title": "Add a bulk close action to the triage inbox", "body": "Selecting twenty stale issues one at a time is slow. A single close action would help.", "label": "enhancement"}
+{"id": "eval-023", "title": "Remember the last selected repository", "body": "The app forgets the repository after sign-out. It should reopen the last one.", "label": "enhancement"}
+{"id": "eval-024", "title": "Add a weekly digest email", "body": "A short summary of new issues and open security cases each Monday would help maintainers.", "label": "enhancement"}
+{"id": "eval-025", "title": "Allow the triage inbox to use custom labels", "body": "Our repo uses triage/needs-info instead of the default label set. Add a way to load the labels from the repository.", "label": "enhancement"}
+{"id": "eval-026", "title": "Add a dark mode for the login page", "body": "The dashboard supports dark mode, but the login page stays light and flashes on load.", "label": "enhancement"}
+{"id": "eval-027", "title": "Add pagination controls to the issue table", "body": "There is no way to move past the first page of results. Add previous and next buttons.", "label": "enhancement"}
+{"id": "eval-028", "title": "Support Markdown tables in AI replies", "body": "The chat answer renders lists but shows tables as raw text with pipe characters.", "label": "enhancement"}
+{"id": "eval-029", "title": "Add an option to mute the sound effects", "body": "The success sound plays in open-plan offices. A mute switch in settings would help.", "label": "enhancement"}
+{"id": "eval-030", "title": "README does not explain how to get the OAuth callback URL", "body": "New users do not know which value to put in the GitHub OAuth app. Add the exact steps to the setup guide.", "label": "documentation"}
+{"id": "eval-031", "title": "The API docs miss the security cases endpoint", "body": "The OpenAPI file has no entry for the routes under /security/cases.", "label": "documentation"}
+{"id": "eval-032", "title": "Typo in the setup guide", "body": "The install section says recieve instead of receive. Fix the spelling.", "label": "documentation"}
+{"id": "eval-033", "title": "Add an example environment file for Docker", "body": "The compose file lists values with no explanation. A sample env file would make the first run easier.", "label": "documentation"}
+{"id": "eval-034", "title": "Add a troubleshooting section for 403 CSRF errors", "body": "Users hit this error after a session change and cannot find the cause. Document the fix.", "label": "documentation"}
+{"id": "eval-035", "title": "Document the AI call rate limits", "body": "The README does not say how many analyses a user gets per hour. Add the limit and the error code.", "label": "documentation"}
+{"id": "eval-036", "title": "The contribution guide has no branch naming rule", "body": "Tell contributors how to name a branch and what to put in a commit message.", "label": "documentation"}
+{"id": "eval-037", "title": "Add screenshots to the README", "body": "The main page has no image. A screenshot of the dashboard and the triage inbox would show what the tool does.", "label": "documentation"}
+{"id": "eval-038", "title": "Explain the difference between Manual and Auto mode", "body": "The Settings page has no help text for these modes. Add a short explanation to the docs.", "label": "documentation"}
+{"id": "eval-039", "title": "How do I rotate the encryption key?", "body": "We think the TOKEN_ENCRYPTION_KEY leaked. What happens to stored tokens if we change it?", "label": "question"}
+{"id": "eval-040", "title": "Does the app work with GitHub Enterprise?", "body": "Our company uses a self-hosted GitHub instance. Is that supported?", "label": "question"}
+{"id": "eval-041", "title": "Which Gemini models are supported?", "body": "Can I use another model than the default, and which one is cheapest?", "label": "question"}
+{"id": "eval-042", "title": "Can two users monitor the same repository?", "body": "Two maintainers want to watch the same repo. Does each account need its own entry?", "label": "question"}
+{"id": "eval-043", "title": "What happens to stored tokens when I sign out?", "body": "Does sign-out delete the GitHub token from the database, or only end the session?", "label": "question"}
+{"id": "eval-044", "title": "Is SQLite safe for a team of ten?", "body": "We plan to run one instance for a small team. Will SQLite handle the write load?", "label": "question"}
+{"id": "eval-045", "title": "How do I move the database to Postgres?", "body": "What steps are needed to change DATABASE_URL and keep the existing data?", "label": "question"}
+{"id": "eval-046", "title": "Why does the security tab show no alerts?", "body": "The repository has Dependabot alerts on GitHub, but the page is empty. What permission is missing?", "label": "question"}
+{"id": "eval-047", "title": "Session cookie is not marked Secure in production", "body": "We deployed behind HTTPS and the browser still sends the session cookie over plain HTTP. This can expose the session to network attackers.", "label": "security"}
+{"id": "eval-048", "title": "Dependabot reports a critical issue in the requests library", "body": "The pinned version has a known vulnerability. We need a patch release to remove the risk.", "label": "security"}
+{"id": "eval-049", "title": "Changing the case id shows another account's case", "body": "Editing the id in the URL returns the security case of a different user. This looks like a broken access check.", "label": "security"}
+{"id": "eval-050", "title": "Secret scanning alert: GitHub token committed in the example file", "body": "A real token appears in the committed example config. It must be revoked and removed from history.", "label": "security"}
