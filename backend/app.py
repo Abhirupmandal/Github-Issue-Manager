@@ -11,6 +11,7 @@ from backend.extensions import db, socketio
 from backend.config import Config
 from backend.realtime import register_socket_handlers
 from backend.services import token_cipher
+from backend.services import rate_limit
 from backend.services.auth_service import encrypt_plaintext_tokens
 from backend.services.vector_service import vector_service
 
@@ -51,6 +52,7 @@ def create_app(config_class=Config):
     token_cipher.configure(app.config.get('TOKEN_ENCRYPTION_KEY'))
 
     db.init_app(app)
+    rate_limit.init_app(app)
     socketio.init_app(app, cors_allowed_origins=app.config['ALLOWED_ORIGINS'] if 'ALLOWED_ORIGINS' in app.config else None)
     register_socket_handlers()
     vector_service.init_app(app)

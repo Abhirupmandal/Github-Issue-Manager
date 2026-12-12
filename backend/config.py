@@ -28,5 +28,10 @@ class Config:
     SESSION_COOKIE_SECURE = IS_PRODUCTION
     TOKEN_ENCRYPTION_KEY = os.environ.get('TOKEN_ENCRYPTION_KEY')
     
+    # Login and AI counters. "sqlite" keeps them in one file so a restart
+    # keeps them and every worker shares one count. "memory" is per process.
+    RATE_LIMIT_STORE = os.environ.get('RATE_LIMIT_STORE', 'sqlite')
+    RATE_LIMIT_DB_PATH = os.environ.get('RATE_LIMIT_DB_PATH', '')
+
     GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
     GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')

@@ -1,9 +1,9 @@
 import os
 
-import requests
 from backend.config import Config
 from backend.extensions import db
 from backend.models import ActivityLog
+from backend.services.github_client import github_request
 import re
 
 class PRService:
@@ -15,7 +15,7 @@ class PRService:
         url = f"https://api.github.com/repos/{repo_full_name}/pulls?state=open"
         
         try:
-            res = requests.get(url, headers=headers)
+            res = github_request('GET', url, headers=headers)
             if not res.ok:
                 return
                 
@@ -66,7 +66,7 @@ class PRService:
         comment_body = f"🤖 **IssueAgent Notification**: I noticed this PR references issue #{issue_number}, which I am currently managing. I'll keep an eye on this PR and update the issue status once it's merged! \n\n*Action tracked in Audit Trail.*"
         
         try:
-            res = requests.post(url, headers=headers, json={"body": comment_body})
+            res = github_request('POST', url, headers=headers, json={"body": comment_body})
             if res.status_code == 201:
                 log = ActivityLog(
                     user_id=user.id,
@@ -95,7 +95,7 @@ class PRService:
         
         try:
 
-            res = requests.get(url, headers=headers)
+            res = github_request('GET', url, headers=headers)
             if not res.ok:
                 return {"error": "Could not fetch PR diff."}
             diff_text = res.text[:15000]

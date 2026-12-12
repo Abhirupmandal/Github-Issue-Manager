@@ -758,7 +758,7 @@ paths:
       tags: [Activity]
       operationId: undoActivity
       summary: Undo a logged action
-      description: Reopens a closed issue when possible, then deletes the log row.
+      description: Reopens a closed issue, then deletes the log row. The log row is deleted only when GitHub confirms the reopen. Other action types cannot be undone.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/LogId"
@@ -772,8 +772,20 @@ paths:
               example:
                 status: success
                 message: Action undone
+        "400":
+          description: The entry is not a close, or there is no GitHub login to undo it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          description: GitHub did not confirm the undo. The log row is kept.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /api/admin/auth-events:
     get:

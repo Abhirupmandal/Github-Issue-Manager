@@ -1089,18 +1089,44 @@ def undo_action(log_id):
     if not log:
         return jsonify({'error': 'Log entry not found'}), 404
         
-    try:
-        if '/' in log.repo_name:
-            owner, repo = log.repo_name.split('/')
-            if log.action_type == 'close':
-                github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{log.issue_number}"
-                github_request('PATCH', github_url, headers={"Authorization": f"token {user.access_token}"}, json={"state": "open"})
-            elif log.action_type == 'comment':
+    if log.action_type != 'close':
+        return jsonify({
+            'error': f"Cannot undo a '{log.action_type}' action automatically. "
+                     'Change it on GitHub instead.'
+        }), 400
 
-                pass
-    except:
-        pass
-        
+    if user.access_token.startswith('local_') or '/' not in (log.repo_name or ''):
+        return jsonify({
+            'error': 'This entry cannot be undone without a GitHub login. '
+                     'The log entry is kept.'
+        }), 400
+
+    owner, repo = log.repo_name.split('/', 1)
+    github_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{log.issue_number}"
+    try:
+        response = github_request(
+            'PATCH',
+            github_url,
+            headers={"Authorization": f"token {user.access_token}"},
+            json={"state": "open"}
+        )
+    except Exception as error:
+        current_app.logger.exception('Undo failed for activity log %s', log_id)
+        return jsonify({
+            'error': 'GitHub did not confirm the undo. The log entry is kept.',
+            'details': str(error)
+        }), 502
+
+    if response.status_code != 200:
+        current_app.logger.warning(
+            'Undo rejected for activity log %s: %s %s',
+            log_id, response.status_code, response.text
+        )
+        return jsonify({
+            'error': 'GitHub did not confirm the undo. The log entry is kept.',
+            'details': response.text
+        }), 502
+
     db.session.delete(log)
     db.session.commit()
     return jsonify({'status': 'success', 'message': 'Action undone'})
