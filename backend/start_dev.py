@@ -16,11 +16,12 @@ load_dotenv(ROOT / '.env')
 # A key missing from .env falls back to a generated secret, which breaks
 # logins after a restart. Fail with a clear message instead.
 missing = [name for name in ('SECRET_KEY', 'TOKEN_ENCRYPTION_KEY') if not os.environ.get(name)]
-if not os.environ.get('GITHUB_CLIENT_ID'):
-    print('Warning: GITHUB_CLIENT_ID is not set. GitHub sign-in will not work.')
-
-if not os.environ.get('GITHUB_CLIENT_ID'):
-    print('Warning: GITHUB_CLIENT_ID is not set. GitHub sign-in will not work.')
+missing_github = [
+    name for name in ('GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_REDIRECT_URI')
+    if not os.environ.get(name)
+]
+if missing_github:
+    print('Warning: GitHub sign-in will not work. Not set in .env: ' + ', '.join(missing_github))
 
 if missing:
     raise SystemExit('Missing in .env: ' + ', '.join(missing))
